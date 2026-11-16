@@ -43,14 +43,28 @@ db.exec(`
   );
 `);
 
-// substitui todo o conteudo das tabelas de turmas/alunos por um snapshot novo, numa transacao
+// substitui o conteudo de turmas/alunos por um snapshot novo, numa transacao.
+// turmas sao atualizadas no lugar (upsert) em vez de apagadas, pois turma_licoes tem FK para turmas;
+// turmas que sumiram do Athus sao removidas junto com os dados de tarefas delas
 const replaceTurmasData = db.transaction((turmasComAlunos) => {
   db.prepare('DELETE FROM turma_alunos').run();
-  db.prepare('DELETE FROM turmas').run();
+
+  const codigosNovos = new Set(turmasComAlunos.map((t) => String(t.codigo)));
+  const removidas = db.prepare('SELECT codigo FROM turmas').all()
+    .map((r) => r.codigo)
+    .filter((codigo) => !codigosNovos.has(String(codigo)));
+  for (const codigo of removidas) {
+    db.prepare('DELETE FROM turma_licoes WHERE turma_codigo = ?').run(codigo);
+    db.prepare('DELETE FROM turma_licoes_meta WHERE turma_codigo = ?').run(codigo);
+    db.prepare('DELETE FROM turmas WHERE codigo = ?').run(codigo);
+  }
 
   const insertTurma = db.prepare(`
     INSERT INTO turmas (codigo, curso, sala, vagas, vagasDisp, professor, ativo)
     VALUES (@codigo, @curso, @sala, @vagas, @vagasDisp, @professor, @ativo)
+    ON CONFLICT(codigo) DO UPDATE SET
+      curso = excluded.curso, sala = excluded.sala, vagas = excluded.vagas,
+      vagasDisp = excluded.vagasDisp, professor = excluded.professor, ativo = excluded.ativo
   `);
   const insertAluno = db.prepare(`
     INSERT INTO turma_alunos (turma_codigo, aluno, data_nascimento) VALUES (?, ?, ?)
@@ -65,6 +79,22 @@ const replaceTurmasData = db.transaction((turmasComAlunos) => {
 
   db.prepare('INSERT OR REPLACE INTO sync_meta (key, value) VALUES (?, ?)')
     .run('lastSync', new Date().toISOString());
+  db.prepare('INSERT OR REPLACE INTO sync_meta (key, value) VALUES (?, ?)')
+    .run('datasNascimentoVersao', VERSAO_DATAS_NASCIMENTO);
+});
+
+// atualiza uma unica turma (dados + lista de alunos) com o que foi lido agora do Athus.
+// Usado pela sincronizacao de tarefas para manter alunos novos/desistentes/transferidos em dia
+// sem precisar da sincronizacao completa de turmas. alunos: [{ aluno, dataNascimento }]
+const atualizarTurmaEAlunos = db.transaction((turma, alunos) => {
+  db.prepare(`
+    UPDATE turmas SET curso = @curso, sala = @sala, vagas = @vagas, vagasDisp = @vagasDisp,
+      professor = @professor, ativo = @ativo
+    WHERE codigo = @codigo
+  `).run(turma);
+  db.prepare('DELETE FROM turma_alunos WHERE turma_codigo = ?').run(turma.codigo);
+  const insert = db.prepare('INSERT INTO turma_alunos (turma_codigo, aluno, data_nascimento) VALUES (?, ?, ?)');
+  for (const a of alunos) insert.run(turma.codigo, a.aluno, a.dataNascimento);
 });
 
 function getTurmas() {
@@ -79,9 +109,33 @@ function getTurmaByCodigo(codigo) {
   return db.prepare('SELECT * FROM turmas WHERE codigo = ?').get(codigo);
 }
 
-function getTurmasComAlunos() {
-  const turmas = getTurmas();
+// codigos (opcional): lista de codigos para filtrar; sem ela, retorna todas as turmas
+function getTurmasComAlunos(codigos) {
+  let turmas = getTurmas();
+  if (codigos) {
+    const filtro = new Set(codigos.map(String));
+    turmas = turmas.filter((t) => filtro.has(String(t.codigo)));
+  }
   return turmas.map((t) => ({ ...t, alunos: getAlunosByTurma(t.codigo) }));
+}
+
+// datas de nascimento ja conhecidas do ultimo sync (nome do aluno -> data); usado para so
+// buscar no Athus os alunos novos ou que ficaram sem data
+//
+// as datas salvas por versoes antigas do sync nao sao confiaveis (o codigo antigo as vezes lia o
+// resultado da busca anterior e gravava a data de outro aluno). So reaproveita depois que um sync
+// com o codigo corrigido gravou tudo (marcado em sync_meta por replaceTurmasData)
+const VERSAO_DATAS_NASCIMENTO = '2';
+
+function getDatasNascimentoConhecidas() {
+  const versao = db.prepare('SELECT value FROM sync_meta WHERE key = ?').get('datasNascimentoVersao');
+  if (!versao || versao.value !== VERSAO_DATAS_NASCIMENTO) return new Map();
+
+  const rows = db.prepare(`
+    SELECT aluno, data_nascimento FROM turma_alunos
+    WHERE data_nascimento IS NOT NULL AND data_nascimento <> ''
+  `).all();
+  return new Map(rows.map((r) => [r.aluno, r.data_nascimento]));
 }
 
 function getLastSync() {
@@ -154,6 +208,8 @@ module.exports = {
   getAlunosByTurma,
   getTurmaByCodigo,
   getTurmasComAlunos,
+  atualizarTurmaEAlunos,
+  getDatasNascimentoConhecidas,
   getLastSync,
   replaceTurmaLicoes,
   getTurmaLicoesMeta,

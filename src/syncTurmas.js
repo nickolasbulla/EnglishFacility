@@ -1,30 +1,37 @@
 const { withLoggedInPage } = require('./erpClient');
 const { gotoTurmaPage, listTurmas, getAlunosDaTurma } = require('./turmas');
 const { gotoAlunoPage, getDataNascimento } = require('./alunoDetails');
-const { replaceTurmasData } = require('./db');
+const { replaceTurmasData, getDatasNascimentoConhecidas } = require('./db');
+const { etapa } = require('./erros');
 
-async function syncTurmas() {
+// onProgress({ etapa, concluidas, total, atual }) e' chamado ao longo da sincronizacao;
+// total 0 = etapa sem contagem (a tela mostra barra animada)
+async function syncTurmas(onProgress = () => {}) {
   const turmasComAlunos = await withLoggedInPage(async (page) => {
-    const turmas = await listTurmas(page);
+    onProgress({ etapa: 'Lendo lista de turmas', concluidas: 0, total: 0, atual: null });
+    const turmas = await etapa('EF-202', null, () => listTurmas(page));
 
-    await gotoTurmaPage(page);
+    await etapa('EF-202', null, () => gotoTurmaPage(page));
     const turmasBrutas = [];
-    for (const turma of turmas) {
-      const alunos = await getAlunosDaTurma(page, turma.codigo);
+    for (const [i, turma] of turmas.entries()) {
+      onProgress({ etapa: 'Etapa 1/2 · alunos das turmas', concluidas: i, total: turmas.length, atual: `turma ${turma.codigo}` });
+      const alunos = await etapa('EF-203', `turma ${turma.codigo}`, () => getAlunosDaTurma(page, turma.codigo));
       turmasBrutas.push({ ...turma, alunos });
     }
 
-    // busca a data de nascimento de cada aluno unico (cache por nome evita repetir a mesma busca)
-    const dataNascimentoPorNome = new Map();
-    await gotoAlunoPage(page);
-    for (const turma of turmasBrutas) {
-      for (const { aluno } of turma.alunos) {
-        if (!dataNascimentoPorNome.has(aluno)) {
-          const dataNascimento = await getDataNascimento(page, aluno);
-          dataNascimentoPorNome.set(aluno, dataNascimento);
-        }
+    // data de nascimento nao muda: reaproveita as ja salvas e so busca no Athus
+    // os alunos novos ou que ficaram sem data no sync anterior
+    const dataNascimentoPorNome = getDatasNascimentoConhecidas();
+    const nomesUnicos = [...new Set(turmasBrutas.flatMap((t) => t.alunos.map(({ aluno }) => aluno)))];
+    const aBuscar = nomesUnicos.filter((nome) => !dataNascimentoPorNome.has(nome));
+    if (aBuscar.length) {
+      await etapa('EF-204', null, () => gotoAlunoPage(page));
+      for (const [i, aluno] of aBuscar.entries()) {
+        onProgress({ etapa: 'Etapa 2/2 · datas de nascimento (alunos novos)', concluidas: i, total: aBuscar.length, atual: aluno });
+        dataNascimentoPorNome.set(aluno, await etapa('EF-205', `aluno ${aluno}`, () => getDataNascimento(page, aluno)));
       }
     }
+    console.log(`Sync turmas: ${nomesUnicos.length} alunos, ${aBuscar.length} buscados no Athus, ${nomesUnicos.length - aBuscar.length} reaproveitados.`);
 
     return turmasBrutas.map((t) => ({
       ...t,
@@ -35,7 +42,8 @@ async function syncTurmas() {
     }));
   });
 
-  replaceTurmasData(turmasComAlunos);
+  onProgress({ etapa: 'Salvando', concluidas: 0, total: 0, atual: null });
+  await etapa('EF-206', null, () => replaceTurmasData(turmasComAlunos));
   return { turmas: turmasComAlunos.length };
 }
 

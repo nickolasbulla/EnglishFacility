@@ -1,0 +1,166 @@
+/* =========================================================================
+   EnglishFacility — estilo único de todas as páginas.
+   Regras do padrão:
+   - Nenhuma página define estilos próprios (<style>); tudo fica aqui.
+   - Estrutura de toda página: .topo (menu) > main.pagina > h1 + .descricao >
+     .painel-sync > #progresso > .barra-acoes > #status > tabela da lista > #resultado
+   - Toda tabela usa a classe .tabela (mesma fonte, espaçamento e bordas).
+   - Botões: .btn (padrão) e .btn.btn-primario (ações que buscam dados no Athus).
+   ========================================================================= */
+
+:root {
+  --cor-texto: #1f2328;
+  --cor-texto-suave: #59636e;
+  --cor-borda: #d0d7de;
+  --cor-fundo: #ffffff;
+  --cor-fundo-suave: #f6f8fa;
+  --cor-cabecalho-tabela: #eef1f4;
+  --cor-primaria: #1f5fae;
+  --cor-primaria-escura: #174a88;
+  --cor-sucesso: #2e7d32;
+  --cor-erro: #b42318;
+  --cor-erro-fundo: #fdecea;
+  --cor-info-fundo: #eef4fb;
+
+  --fonte: Arial, Helvetica, sans-serif;
+  --fonte-base: 15px;
+  --fonte-pequena: 0.875rem;   /* tabelas, botões, status */
+  --fonte-mini: 0.8rem;        /* textos auxiliares */
+
+  --raio: 4px;
+  --largura-max: 1100px;
+}
+
+* { box-sizing: border-box; }
+
+html { font-size: var(--fonte-base); }
+
+body {
+  margin: 0;
+  font-family: var(--fonte);
+  color: var(--cor-texto);
+  background: var(--cor-fundo);
+  line-height: 1.4;
+}
+
+a { color: var(--cor-primaria); }
+
+/* ---------- topo / navegação ---------- */
+.topo {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  padding: 0 2rem;
+  height: 52px;
+  background: var(--cor-primaria);
+  color: #fff;
+}
+.topo .marca { font-weight: bold; font-size: 1.05rem; letter-spacing: 0.02em; }
+.topo nav { display: flex; gap: 0.25rem; height: 100%; }
+.topo nav a {
+  display: flex;
+  align-items: center;
+  padding: 0 1rem;
+  color: #fff;
+  text-decoration: none;
+  font-size: var(--fonte-pequena);
+  border-bottom: 3px solid transparent;
+  opacity: 0.85;
+}
+.topo nav a:hover { opacity: 1; background: rgba(255, 255, 255, 0.08); }
+.topo nav a.ativo { opacity: 1; font-weight: bold; border-bottom-color: #fff; }
+
+/* ---------- página ---------- */
+.pagina { max-width: var(--largura-max); margin: 0 auto; padding: 1.5rem 2rem 3rem; }
+
+h1 { font-size: 1.5rem; margin: 0 0 0.25rem; }
+h2 { font-size: 1.1rem; margin: 0; }
+.descricao { margin: 0 0 1.25rem; color: var(--cor-texto-suave); font-size: var(--fonte-pequena); }
+
+/* ---------- botões ---------- */
+.btn {
+  font-family: inherit;
+  font-size: var(--fonte-pequena);
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  background: var(--cor-fundo);
+  color: var(--cor-texto);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) { background: var(--cor-fundo-suave); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn.btn-primario { background: var(--cor-primaria); border-color: var(--cor-primaria); color: #fff; }
+.btn.btn-primario:hover:not(:disabled) { background: var(--cor-primaria-escura); }
+
+/* ---------- painel de sincronização ---------- */
+.painel-sync {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--cor-fundo-suave);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+}
+.painel-sync .botoes { display: flex; gap: 0.5rem; }
+.painel-sync .ultima-atualizacao { font-size: var(--fonte-pequena); color: var(--cor-texto-suave); }
+
+/* ---------- barra de ações ---------- */
+.barra-acoes { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.25rem; }
+
+/* ---------- mensagem de status ---------- */
+.status { margin-top: 0.75rem; font-size: var(--fonte-pequena); }
+.status:empty { display: none; }
+.status.info { padding: 0.5rem 0.75rem; border-radius: var(--raio); background: var(--cor-info-fundo); color: var(--cor-texto); }
+.status.aviso { padding: 0.5rem 0.75rem; border-radius: var(--raio); background: #fff8e1; color: #7a5a00; }
+.status.erro { padding: 0.5rem 0.75rem; border-radius: var(--raio); background: var(--cor-erro-fundo); color: var(--cor-erro); font-weight: bold; }
+
+/* ---------- barra de progresso ---------- */
+.progresso { max-width: 560px; margin-top: 0.75rem; }
+.progresso[hidden] { display: none; }
+.progresso .trilho { height: 12px; background: #e3e7eb; border-radius: 6px; overflow: hidden; }
+.progresso .barra { height: 100%; width: 0; background: var(--cor-sucesso); border-radius: 6px; transition: width 0.4s ease; }
+.progresso .barra.indeterminada { width: 30%; animation: progresso-deslizar 1.2s ease-in-out infinite; }
+@keyframes progresso-deslizar { from { margin-left: -30%; } to { margin-left: 100%; } }
+.progresso .texto { margin-top: 0.3rem; font-size: var(--fonte-mini); color: var(--cor-texto-suave); }
+
+/* ---------- tabelas (todas) ---------- */
+.tabela { width: 100%; border-collapse: collapse; margin-top: 0.75rem; font-size: var(--fonte-pequena); }
+.tabela th, .tabela td { border: 1px solid var(--cor-borda); padding: 0.4rem 0.6rem; text-align: left; vertical-align: middle; }
+.tabela th { background: var(--cor-cabecalho-tabela); font-weight: bold; white-space: nowrap; }
+.tabela tbody tr:hover { background: var(--cor-fundo-suave); }
+.tabela .col-check { width: 2.5rem; text-align: center; }
+.tabela .col-num { width: 5.5rem; text-align: center; }
+.tabela .col-data { width: 11rem; white-space: nowrap; }
+.tabela tr.inativa td { color: var(--cor-texto-suave); }
+.tabela .vazia { text-align: center; color: var(--cor-texto-suave); padding: 1rem; }
+
+/* tabelas com muitas colunas (grade de tarefas) rolam na horizontal */
+.rolagem-horizontal { overflow-x: auto; }
+.rolagem-horizontal .tabela { width: auto; min-width: 100%; }
+
+/* ---------- resultado (Ver selecionadas / Ver todas) ---------- */
+.resultado:empty { display: none; }
+.resultado { margin-top: 2rem; }
+.bloco-turma { margin-bottom: 1.75rem; }
+.bloco-turma .cabecalho {
+  padding: 0.5rem 0.75rem;
+  background: var(--cor-info-fundo);
+  border: 1px solid var(--cor-borda);
+  border-bottom: none;
+  border-radius: var(--raio) var(--raio) 0 0;
+}
+.bloco-turma .meta { margin-top: 0.15rem; font-size: var(--fonte-mini); color: var(--cor-texto-suave); }
+.bloco-turma .tabela { margin-top: 0; }
+.bloco-turma .aviso { margin: 0; padding: 0.75rem; border: 1px solid var(--cor-borda); font-size: var(--fonte-pequena); color: var(--cor-texto-suave); }
+
+/* ---------- grade de tarefas ---------- */
+.tabela.grade td, .tabela.grade th { text-align: center; }
+.tabela.grade th:first-child, .tabela.grade td.licao { width: 7rem; }
+.tabela.grade td.licao { text-align: left; font-weight: bold; background: var(--cor-fundo-suave); white-space: nowrap; }
+.pct-alto { background: #d9f2d9; }
+.pct-medio { background: #fff3cd; }
+.pct-baixo { background: #f8d7da; }

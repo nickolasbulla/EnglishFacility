@@ -1,117 +1,148 @@
-const turmaSelect = document.getElementById('turmaSelect');
-const buscarBtn = document.getElementById('buscarBtn');
-const pdfBtn = document.getElementById('pdfBtn');
-const syncBtn = document.getElementById('syncBtn');
-const statusEl = document.getElementById('status');
+// Página "Relatório de Turmas". Mesma estrutura de tarefas.js:
+// carregarLista > mostrarTurmas > baixarPdf > sincronizar > inicialização
+
+const listaBody = document.querySelector('#listaTurmas tbody');
+const atualizarTodasBtn = document.getElementById('atualizarTodasBtn');
+const verSelecionadasBtn = document.getElementById('verSelecionadasBtn');
+const verTodasBtn = document.getElementById('verTodasBtn');
+const baixarSelecionadasBtn = document.getElementById('baixarSelecionadasBtn');
+const baixarTodasBtn = document.getElementById('baixarTodasBtn');
+const ultimaAtualizacaoEl = document.getElementById('ultimaAtualizacao');
 const resultadoEl = document.getElementById('resultado');
-const lastSyncEl = document.getElementById('lastSync');
 
-function formatarData(iso) {
-  if (!iso) return 'nunca';
-  return new Date(iso).toLocaleString('pt-BR');
+const status = criarStatus(document.getElementById('status'));
+const selecao = criarSelecaoTurmas(document.getElementById('marcarTodas'), status);
+const barraProgresso = criarBarraProgresso(document.getElementById('progresso'));
+const botoesSync = [atualizarTodasBtn];
+const STATUS_URL = '/api/sync/status';
+
+// ---------- lista de turmas ----------
+
+async function carregarLista() {
+  const [turmas, sync] = await Promise.all([
+    fetchApi('/api/turmas-com-alunos', undefined, 'EF-502'),
+    fetchApi(STATUS_URL, undefined, 'EF-502'),
+  ]);
+  ultimaAtualizacaoEl.textContent = `Última atualização: ${formatarData(sync.lastSync)}`;
+  selecao.resetar();
+
+  if (!turmas.length) {
+    listaBody.innerHTML = '<tr><td colspan="5" class="vazia">Nenhuma turma salva. Clique em "Atualizar todas".</td></tr>';
+    return sync.syncInProgress;
+  }
+
+  listaBody.innerHTML = turmas.map((t) => `
+    <tr>
+      <td class="col-check"><input type="checkbox" class="turma-check" value="${escapeHtml(t.codigo)}" /></td>
+      <td><a href="#" class="ver-turma" data-codigo="${escapeHtml(t.codigo)}">${escapeHtml(rotuloTurma(t))}</a></td>
+      <td>${escapeHtml(t.professor)}</td>
+      <td>${escapeHtml(t.sala)}</td>
+      <td class="col-num">${t.alunos.length}</td>
+    </tr>
+  `).join('');
+
+  listaBody.querySelectorAll('.ver-turma').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      e.preventDefault();
+      mostrarTurmas([el.dataset.codigo]);
+    });
+  });
+  return sync.syncInProgress;
 }
 
-function simplificarCurso(curso) {
-  return curso.replace(/\(\s*um ano\s*\)/i, '').trim();
+// ---------- ver (resultado) ----------
+
+function tabelaAlunosHtml(alunos) {
+  if (!alunos.length) return '<p class="aviso">Nenhum aluno ativo nesta turma.</p>';
+  const linhas = alunos.map((a) => `
+    <tr><td>${escapeHtml(a.aluno)}</td><td class="col-data">${escapeHtml(a.dataNascimento || '-')}</td></tr>`).join('');
+  return `
+    <table class="tabela">
+      <thead><tr><th>Aluno</th><th class="col-data">Data de nascimento</th></tr></thead>
+      <tbody>${linhas}</tbody>
+    </table>`;
 }
 
-async function atualizarLastSync() {
-  const res = await fetch('/api/sync/status');
-  const { lastSync, syncInProgress } = await res.json();
-  lastSyncEl.textContent = `Última atualização: ${formatarData(lastSync)}`;
-  syncBtn.disabled = syncInProgress;
-  return syncInProgress;
-}
-
-async function carregarTurmas() {
-  const res = await fetch('/api/turmas');
-  const turmas = await res.json();
-
-  turmaSelect.innerHTML = '';
-  turmaSelect.appendChild(new Option('Todas as turmas', 'TODAS'));
-  for (const t of turmas) {
-    const label = `${t.codigo} - ${simplificarCurso(t.curso)} (${t.professor})`;
-    turmaSelect.appendChild(new Option(label, t.codigo));
+// codigos: lista de códigos, ou null para todas as turmas
+async function mostrarTurmas(codigos) {
+  const url = codigos ? `/api/turmas-com-alunos?codigos=${encodeURIComponent(codigos.join(','))}` : '/api/turmas-com-alunos';
+  status.info('Carregando alunos...');
+  try {
+    const turmas = await fetchApi(url, undefined, 'EF-503');
+    resultadoEl.innerHTML = turmas.map((t) => blocoTurmaHtml(
+      t,
+      `Sala: ${escapeHtml(t.sala)} · ${t.alunos.length} aluno(s)`,
+      tabelaAlunosHtml(t.alunos),
+    )).join('');
+    status.limpar();
+    resultadoEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (err) {
+    status.erro(err, 'EF-503');
+    console.error(err);
   }
 }
 
-function renderAlunosTable(alunos) {
-  if (!alunos.length) return '<p>Nenhum aluno encontrado.</p>';
-  const rows = alunos.map((a) => `<tr><td>${a.aluno}</td><td>${a.dataNascimento || '-'}</td></tr>`).join('');
-  return `<table><thead><tr><th>Aluno</th><th>Data de Nascimento</th></tr></thead><tbody>${rows}</tbody></table>`;
+// ---------- PDF ----------
+
+function baixarPdf(codigos) {
+  window.location.href = codigos
+    ? `/api/turmas-com-alunos/pdf?codigos=${encodeURIComponent(codigos.join(','))}`
+    : '/api/turmas-com-alunos/pdf';
 }
 
-async function buscarUmaTurma(codigo) {
-  const res = await fetch(`/api/turmas/${codigo}/alunos`);
-  const alunos = await res.json();
-  resultadoEl.innerHTML = renderAlunosTable(alunos);
-}
+// ---------- sincronização ----------
 
-async function buscarTodasAsTurmas() {
-  const res = await fetch('/api/turmas-com-alunos');
-  const turmas = await res.json();
-  resultadoEl.innerHTML = turmas
-    .map((t) => `
-      <h3 class="turma-header">${t.codigo} - ${simplificarCurso(t.curso)} (${t.professor})</h3>
-      ${renderAlunosTable(t.alunos)}
-    `)
-    .join('');
-}
-
-buscarBtn.addEventListener('click', async () => {
-  const codigo = turmaSelect.value;
-  if (!codigo) return;
-
-  resultadoEl.innerHTML = '';
-  buscarBtn.disabled = true;
+async function acompanharSyncEmAndamento() {
+  botoesSync.forEach((b) => (b.disabled = true));
+  status.info('Já existe uma sincronização em andamento — acompanhando...');
   try {
-    statusEl.textContent = codigo === 'TODAS' ? 'Buscando todas as turmas...' : `Buscando alunos da turma ${codigo}...`;
-    if (codigo === 'TODAS') {
-      await buscarTodasAsTurmas();
+    await barraProgresso.aguardarEmAndamento(STATUS_URL);
+    status.info('Sincronização concluída.');
+    await carregarLista();
+  } finally {
+    botoesSync.forEach((b) => (b.disabled = false));
+  }
+}
+
+async function sincronizar() {
+  botoesSync.forEach((b) => (b.disabled = true));
+  status.limpar();
+  const pararProgresso = barraProgresso.acompanhar(STATUS_URL);
+  let emAndamento = false;
+  try {
+    const data = await iniciarSync('/api/sync');
+    if (data.emAndamento) {
+      emAndamento = true;
     } else {
-      await buscarUmaTurma(codigo);
+      status.info(`Sincronização concluída (${data.turmas} turmas).`);
+      await carregarLista();
     }
-    statusEl.textContent = 'Concluído.';
   } catch (err) {
-    statusEl.textContent = 'Erro ao buscar dados. Veja o console do servidor.';
+    status.erro(err, 'EF-900', { dicaServidor: true });
     console.error(err);
   } finally {
-    buscarBtn.disabled = false;
+    pararProgresso();
+    botoesSync.forEach((b) => (b.disabled = false));
   }
-});
+  if (emAndamento) await acompanharSyncEmAndamento();
+}
 
-pdfBtn.addEventListener('click', () => {
-  const codigo = turmaSelect.value;
-  if (!codigo) return;
+// ---------- botões ----------
 
-  const url = codigo === 'TODAS' ? '/api/turmas-com-alunos/pdf' : `/api/turmas/${codigo}/pdf`;
-  window.location.href = url;
-});
+atualizarTodasBtn.addEventListener('click', () => sincronizar());
+verSelecionadasBtn.addEventListener('click', () => { const c = selecao.exigir(); if (c) mostrarTurmas(c); });
+verTodasBtn.addEventListener('click', () => mostrarTurmas(null));
+baixarSelecionadasBtn.addEventListener('click', () => { const c = selecao.exigir(); if (c) baixarPdf(c); });
+baixarTodasBtn.addEventListener('click', () => baixarPdf(null));
 
-syncBtn.addEventListener('click', async () => {
-  syncBtn.disabled = true;
-  statusEl.textContent = 'Sincronizando com o Athus, isso pode levar 1-2 minutos...';
-  try {
-    const res = await fetch('/api/sync', { method: 'POST' });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Falha na sincronização');
-    statusEl.textContent = `Sincronização concluída (${data.turmas} turmas).`;
-    await atualizarLastSync();
-    await carregarTurmas();
-  } catch (err) {
-    statusEl.textContent = 'Erro ao sincronizar. Veja o console do servidor.';
-    console.error(err);
-  } finally {
-    syncBtn.disabled = false;
-  }
-});
+// ---------- inicialização ----------
 
 (async () => {
   try {
-    await atualizarLastSync();
-    await carregarTurmas();
+    const emAndamento = await carregarLista();
+    if (emAndamento) await acompanharSyncEmAndamento();
   } catch (err) {
-    statusEl.textContent = 'Erro ao carregar dados iniciais.';
+    status.erro(err, 'EF-502');
     console.error(err);
   }
 })();

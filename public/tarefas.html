@@ -2,50 +2,59 @@
 <html lang="pt-br">
 <head>
   <meta charset="UTF-8" />
-  <title>EnglishFacility - Tarefas</title>
-  <style>
-    body { font-family: Arial, sans-serif; margin: 2rem; color: #222; }
-    h1 { font-size: 1.4rem; }
-    button { font-size: 1rem; padding: 0.4rem 0.8rem; margin-right: 0.5rem; }
-    table { border-collapse: collapse; margin-top: 1rem; }
-    th, td { border: 1px solid #ccc; padding: 0.3rem 0.5rem; text-align: center; font-size: 0.85rem; }
-    th { background: #f0f0f0; }
-    #listaTurmas td.nome { text-align: left; }
-    #listaTurmas tr.sem-suporte { color: #999; }
-    #status { margin: 1rem 0; color: #666; }
-    .action-bar { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1rem; }
-    #gradeWrapper table td.licao-label { font-weight: bold; background: #fafafa; text-align: left; }
-    .pct-alto { background: #d9f2d9; }
-    .pct-medio { background: #fff3cd; }
-    .pct-baixo { background: #f8d7da; }
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>EnglishFacility — Tarefas</title>
+  <link rel="stylesheet" href="estilo.css" />
 </head>
 <body>
-  <h1>Relatório de Tarefas (Lições x Alunos)</h1>
-  <p><a href="index.html">Ir para Relatório de Turmas</a></p>
+  <header class="topo">
+    <div class="marca">EnglishFacility</div>
+    <nav>
+      <a href="index.html">Turmas</a>
+      <a href="tarefas.html" class="ativo">Tarefas</a>
+    </nav>
+  </header>
 
-  <div class="action-bar">
-    <button id="atualizarSelecionadasBtn">Atualizar selecionadas</button>
-    <button id="atualizarTodasBtn">Atualizar todas</button>
-    <button id="baixarSelecionadasBtn">Baixar selecionadas</button>
-    <button id="baixarTodasBtn">Baixar todas</button>
-  </div>
-  <div id="status"></div>
+  <main class="pagina">
+    <h1>Relatório de Tarefas</h1>
+    <p class="descricao">Percentual de acerto de cada aluno em cada lição de homework. Turmas Kids não participam.</p>
 
-  <table id="listaTurmas">
-    <thead>
-      <tr>
-        <th><input type="checkbox" id="marcarTodas" /></th>
-        <th>Turma</th>
-        <th>Livro</th>
-        <th>Última atualização</th>
-      </tr>
-    </thead>
-    <tbody></tbody>
-  </table>
+    <section class="painel-sync">
+      <div class="botoes">
+        <button id="atualizarSelecionadasBtn" class="btn btn-primario">Atualizar selecionadas</button>
+        <button id="atualizarTodasBtn" class="btn btn-primario">Atualizar todas</button>
+      </div>
+      <span id="ultimaAtualizacao" class="ultima-atualizacao">Última atualização: carregando...</span>
+    </section>
+    <div id="progresso" hidden></div>
 
-  <div id="gradeWrapper"></div>
+    <div class="barra-acoes">
+      <button id="verSelecionadasBtn" class="btn">Ver selecionadas</button>
+      <button id="verTodasBtn" class="btn">Ver todas</button>
+      <button id="baixarSelecionadasBtn" class="btn">Baixar PDF das selecionadas</button>
+      <button id="baixarTodasBtn" class="btn">Baixar PDF de todas</button>
+    </div>
+    <div id="status" class="status"></div>
 
+    <table id="listaTurmas" class="tabela">
+      <thead>
+        <tr>
+          <th class="col-check"><input type="checkbox" id="marcarTodas" title="Marcar/desmarcar todas" /></th>
+          <th>Turma</th>
+          <th>Professor</th>
+          <th>Livro</th>
+          <th class="col-data">Última atualização</th>
+        </tr>
+      </thead>
+      <tbody><tr><td colspan="5" class="vazia">Carregando turmas...</td></tr></tbody>
+    </table>
+
+    <div id="resultado" class="resultado"></div>
+  </main>
+
+  <script src="erros.js"></script>
+  <script src="progresso.js"></script>
+  <script src="comum.js"></script>
   <script src="tarefas.js"></script>
 </body>
 </html>

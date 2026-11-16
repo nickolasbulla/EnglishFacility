@@ -2,39 +2,58 @@
 <html lang="pt-br">
 <head>
   <meta charset="UTF-8" />
-  <title>EnglishFacility Dashboard</title>
-  <style>
-    body { font-family: Arial, sans-serif; margin: 2rem; color: #222; }
-    h1 { font-size: 1.4rem; }
-    select, button { font-size: 1rem; padding: 0.4rem; margin-right: 0.5rem; }
-    table { border-collapse: collapse; margin-top: 1rem; width: 100%; max-width: 900px; }
-    th, td { border: 1px solid #ccc; padding: 0.4rem 0.6rem; text-align: left; }
-    th { background: #f0f0f0; }
-    .turma-header { background: #dceeff; font-weight: bold; }
-    #status { margin-top: 1rem; color: #666; }
-    .sync-bar { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem; background: #f7f7f7; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 1.5rem; }
-    #lastSync { color: #444; }
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>EnglishFacility — Turmas</title>
+  <link rel="stylesheet" href="estilo.css" />
 </head>
 <body>
-  <h1>Relatório de Turmas</h1>
-  <p><a href="tarefas.html">Ir para Relatório de Tarefas</a></p>
+  <header class="topo">
+    <div class="marca">EnglishFacility</div>
+    <nav>
+      <a href="index.html" class="ativo">Turmas</a>
+      <a href="tarefas.html">Tarefas</a>
+    </nav>
+  </header>
 
-  <div class="sync-bar">
-    <button id="syncBtn">Atualizar agora</button>
-    <span id="lastSync">Última atualização: carregando...</span>
-  </div>
+  <main class="pagina">
+    <h1>Relatório de Turmas</h1>
+    <p class="descricao">Alunos ativos de cada turma, com data de nascimento.</p>
 
-  <label for="turmaSelect">Turma:</label>
-  <select id="turmaSelect">
-    <option value="">Carregando turmas...</option>
-  </select>
-  <button id="buscarBtn">Buscar</button>
-  <button id="pdfBtn">Gerar PDF</button>
+    <section class="painel-sync">
+      <div class="botoes">
+        <button id="atualizarTodasBtn" class="btn btn-primario">Atualizar todas</button>
+      </div>
+      <span id="ultimaAtualizacao" class="ultima-atualizacao">Última atualização: carregando...</span>
+    </section>
+    <div id="progresso" hidden></div>
 
-  <div id="status"></div>
-  <div id="resultado"></div>
+    <div class="barra-acoes">
+      <button id="verSelecionadasBtn" class="btn">Ver selecionadas</button>
+      <button id="verTodasBtn" class="btn">Ver todas</button>
+      <button id="baixarSelecionadasBtn" class="btn">Baixar PDF das selecionadas</button>
+      <button id="baixarTodasBtn" class="btn">Baixar PDF de todas</button>
+    </div>
+    <div id="status" class="status"></div>
 
+    <table id="listaTurmas" class="tabela">
+      <thead>
+        <tr>
+          <th class="col-check"><input type="checkbox" id="marcarTodas" title="Marcar/desmarcar todas" /></th>
+          <th>Turma</th>
+          <th>Professor</th>
+          <th>Sala</th>
+          <th class="col-num">Alunos</th>
+        </tr>
+      </thead>
+      <tbody><tr><td colspan="5" class="vazia">Carregando turmas...</td></tr></tbody>
+    </table>
+
+    <div id="resultado" class="resultado"></div>
+  </main>
+
+  <script src="erros.js"></script>
+  <script src="progresso.js"></script>
+  <script src="comum.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

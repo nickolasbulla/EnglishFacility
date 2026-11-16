@@ -1,43 +1,65 @@
-const listaTurmasBody = document.querySelector('#listaTurmas tbody');
-const marcarTodasCheckbox = document.getElementById('marcarTodas');
+// Página "Relatório de Tarefas". Mesma estrutura de app.js:
+// carregarLista > mostrarTurmas > baixarPdf > sincronizar > inicialização
+
+const listaBody = document.querySelector('#listaTurmas tbody');
 const atualizarSelecionadasBtn = document.getElementById('atualizarSelecionadasBtn');
 const atualizarTodasBtn = document.getElementById('atualizarTodasBtn');
+const verSelecionadasBtn = document.getElementById('verSelecionadasBtn');
+const verTodasBtn = document.getElementById('verTodasBtn');
 const baixarSelecionadasBtn = document.getElementById('baixarSelecionadasBtn');
 const baixarTodasBtn = document.getElementById('baixarTodasBtn');
-const statusEl = document.getElementById('status');
-const gradeWrapper = document.getElementById('gradeWrapper');
+const ultimaAtualizacaoEl = document.getElementById('ultimaAtualizacao');
+const resultadoEl = document.getElementById('resultado');
 
-let turmas = [];
+const status = criarStatus(document.getElementById('status'));
+const selecao = criarSelecaoTurmas(document.getElementById('marcarTodas'), status);
+const barraProgresso = criarBarraProgresso(document.getElementById('progresso'));
+const botoesSync = [atualizarSelecionadasBtn, atualizarTodasBtn];
+const STATUS_URL = '/api/tarefas/sync/status';
 
-function formatarData(iso) {
-  if (!iso) return 'nunca';
-  return new Date(iso).toLocaleString('pt-BR');
+let turmasDaLista = [];
+
+// ---------- lista de turmas ----------
+
+function livroHtml(t) {
+  if (t.suportado === false) return `${escapeHtml(t.livro || 'sem livro')} (sem suporte)`;
+  return escapeHtml(t.livro || '-');
 }
 
-function simplificarCurso(curso) {
-  return curso.replace(/\(\s*um ano\s*\)/i, '').trim();
-}
+async function carregarLista() {
+  const [turmas, sync] = await Promise.all([
+    fetchApi('/api/tarefas/turmas', undefined, 'EF-504'),
+    fetchApi(STATUS_URL, undefined, 'EF-504'),
+  ]);
+  turmasDaLista = turmas;
+  ultimaAtualizacaoEl.textContent = `Última atualização: ${formatarData(dataMaisRecente(turmas.map((t) => t.lastSync)))}`;
+  selecao.resetar();
 
-async function carregarTurmas() {
-  const res = await fetch('/api/tarefas/turmas');
-  turmas = await res.json();
+  if (!turmas.length) {
+    listaBody.innerHTML = '<tr><td colspan="5" class="vazia">Nenhuma turma salva. Atualize as turmas na página Turmas.</td></tr>';
+    return sync.syncInProgress;
+  }
 
-  listaTurmasBody.innerHTML = turmas.map((t) => `
-    <tr class="${t.suportado === false ? 'sem-suporte' : ''}" data-codigo="${t.codigo}">
-      <td><input type="checkbox" class="turma-check" value="${t.codigo}" /></td>
-      <td class="nome"><a href="#" class="ver-grade" data-codigo="${t.codigo}">${t.codigo} - ${simplificarCurso(t.curso)} (${t.professor})</a></td>
-      <td>${t.livro || '-'}${t.suportado === false ? ' (sem suporte)' : ''}</td>
-      <td>${formatarData(t.lastSync)}</td>
+  listaBody.innerHTML = turmas.map((t) => `
+    <tr class="${t.suportado === false ? 'inativa' : ''}">
+      <td class="col-check"><input type="checkbox" class="turma-check" value="${escapeHtml(t.codigo)}" /></td>
+      <td><a href="#" class="ver-turma" data-codigo="${escapeHtml(t.codigo)}">${escapeHtml(rotuloTurma(t))}</a></td>
+      <td>${escapeHtml(t.professor)}</td>
+      <td>${livroHtml(t)}</td>
+      <td class="col-data">${formatarData(t.lastSync)}</td>
     </tr>
   `).join('');
 
-  document.querySelectorAll('.ver-grade').forEach((el) => {
+  listaBody.querySelectorAll('.ver-turma').forEach((el) => {
     el.addEventListener('click', (e) => {
       e.preventDefault();
-      mostrarGrade(el.dataset.codigo);
+      mostrarTurmas([el.dataset.codigo]);
     });
   });
+  return sync.syncInProgress;
 }
+
+// ---------- ver (resultado) ----------
 
 function corPercentual(p) {
   if (p >= 90) return 'pct-alto';
@@ -45,96 +67,118 @@ function corPercentual(p) {
   return 'pct-baixo';
 }
 
-async function mostrarGrade(codigo) {
-  statusEl.textContent = `Carregando grade da turma ${codigo}...`;
-  const res = await fetch(`/api/tarefas/${codigo}/grid`);
-  const { licoes, alunos, grid, livro, lastSync } = await res.json();
-
-  const meta = `<p>Livro: ${livro || '-'} | Atualizado em: ${formatarData(lastSync)}</p>`;
-
-  if (!alunos.length) {
-    gradeWrapper.innerHTML = `<h3>Turma ${codigo}</h3>${meta}<p>Nenhum aluno ativo encontrado para esta turma.</p>`;
-    statusEl.textContent = '';
-    return;
-  }
-
-  const aviso = licoes.length ? '' : '<p>Nenhuma lição registrada ainda para esta turma.</p>';
-  const headerCols = alunos.map((a) => `<th>${a}</th>`).join('');
-  const rows = licoes.map((licao) => {
+function tabelaGradeHtml({ licoes, alunos, grid }) {
+  if (!alunos.length) return '<p class="aviso">Nenhum aluno ativo nesta turma.</p>';
+  if (!licoes.length) return '<p class="aviso">Nenhuma lição registrada ainda para esta turma.</p>';
+  const cabecalho = alunos.map((a) => `<th>${escapeHtml(a)}</th>`).join('');
+  const linhas = licoes.map((licao) => {
     const cols = alunos.map((a) => {
       const pct = grid[licao]?.[a];
-      if (pct === undefined) return '<td>-</td>';
-      return `<td class="${corPercentual(pct)}">${pct}%</td>`;
+      return pct === undefined ? '<td>-</td>' : `<td class="${corPercentual(pct)}">${pct}%</td>`;
     }).join('');
-    return `<tr><td class="licao-label">${licao}</td>${cols}</tr>`;
+    return `<tr><td class="licao">Lição ${escapeHtml(licao)}</td>${cols}</tr>`;
   }).join('');
-
-  gradeWrapper.innerHTML = `
-    <h3>Turma ${codigo}</h3>
-    ${meta}
-    ${aviso}
-    <table>
-      <thead><tr><th>Lição</th>${headerCols}</tr></thead>
-      <tbody>${rows}</tbody>
-    </table>
-  `;
-  statusEl.textContent = '';
+  return `
+    <div class="rolagem-horizontal">
+      <table class="tabela grade">
+        <thead><tr><th>Lição</th>${cabecalho}</tr></thead>
+        <tbody>${linhas}</tbody>
+      </table>
+    </div>`;
 }
 
-async function sincronizar(codigos) {
-  const botoes = [atualizarSelecionadasBtn, atualizarTodasBtn];
-  botoes.forEach((b) => (b.disabled = true));
-  statusEl.textContent = codigos
-    ? `Sincronizando ${codigos.length} turma(s), isso pode levar alguns minutos...`
-    : 'Sincronizando todas as turmas, isso pode levar vários minutos...';
-
+// codigos: lista de códigos, ou null para todas as turmas da lista
+async function mostrarTurmas(codigos) {
+  const alvo = codigos || turmasDaLista.map((t) => t.codigo);
+  status.info('Carregando tarefas...');
   try {
-    const res = await fetch('/api/tarefas/sync', {
-      method: 'POST',
+    const grades = await Promise.all(alvo.map((c) => fetchApi(`/api/tarefas/${encodeURIComponent(c)}/grid`, undefined, 'EF-505')));
+    resultadoEl.innerHTML = grades.map((g) => blocoTurmaHtml(
+      g,
+      `Livro: ${escapeHtml(g.livro || '-')} · Atualizado em: ${formatarData(g.lastSync)}`,
+      tabelaGradeHtml(g),
+    )).join('');
+    status.limpar();
+    resultadoEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (err) {
+    status.erro(err, 'EF-505');
+    console.error(err);
+  }
+}
+
+// ---------- PDF ----------
+
+function baixarPdf(codigos) {
+  window.location.href = codigos
+    ? `/api/tarefas/pdf?codigos=${encodeURIComponent(codigos.join(','))}`
+    : '/api/tarefas/pdf';
+}
+
+// ---------- sincronização ----------
+
+async function acompanharSyncEmAndamento() {
+  botoesSync.forEach((b) => (b.disabled = true));
+  status.info('Já existe uma sincronização em andamento — acompanhando...');
+  try {
+    await barraProgresso.aguardarEmAndamento(STATUS_URL);
+    status.info('Sincronização concluída.');
+    await carregarLista();
+  } finally {
+    botoesSync.forEach((b) => (b.disabled = false));
+  }
+}
+
+// codigos: lista de códigos, ou null para todas
+async function sincronizar(codigos) {
+  botoesSync.forEach((b) => (b.disabled = true));
+  status.limpar();
+  const pararProgresso = barraProgresso.acompanhar(STATUS_URL);
+  let emAndamento = false;
+  try {
+    const data = await iniciarSync('/api/tarefas/sync', {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ codigos }),
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Falha na sincronização');
-    statusEl.textContent = `Sincronização concluída (${data.resultado.length} turma(s)).`;
-    await carregarTurmas();
+    if (data.emAndamento) {
+      emAndamento = true;
+    } else {
+      const comErro = data.resultado.filter((r) => r.erro);
+      const resumo = `Sincronização concluída (${data.resultado.length - comErro.length} turma(s)).`;
+      if (comErro.length) {
+        status.aviso(`${resumo} Falharam: ${comErro.map((r) => `${r.codigo} (${r.codigoErro})`).join(', ')} — detalhes no console do servidor.`);
+        console.warn('Turmas com erro na sincronização:', comErro);
+      } else {
+        status.info(resumo);
+      }
+      await carregarLista();
+    }
   } catch (err) {
-    statusEl.textContent = 'Erro ao sincronizar. Veja o console do servidor.';
+    status.erro(err, 'EF-900', { dicaServidor: true });
     console.error(err);
   } finally {
-    botoes.forEach((b) => (b.disabled = false));
+    pararProgresso();
+    botoesSync.forEach((b) => (b.disabled = false));
   }
+  if (emAndamento) await acompanharSyncEmAndamento();
 }
 
-marcarTodasCheckbox.addEventListener('change', () => {
-  document.querySelectorAll('.turma-check').forEach((c) => (c.checked = marcarTodasCheckbox.checked));
-});
+// ---------- botões ----------
 
-atualizarSelecionadasBtn.addEventListener('click', () => {
-  const codigos = Array.from(document.querySelectorAll('.turma-check:checked')).map((c) => c.value);
-  if (!codigos.length) {
-    statusEl.textContent = 'Selecione ao menos uma turma.';
-    return;
-  }
-  sincronizar(codigos);
-});
-
+atualizarSelecionadasBtn.addEventListener('click', () => { const c = selecao.exigir(); if (c) sincronizar(c); });
 atualizarTodasBtn.addEventListener('click', () => sincronizar(null));
+verSelecionadasBtn.addEventListener('click', () => { const c = selecao.exigir(); if (c) mostrarTurmas(c); });
+verTodasBtn.addEventListener('click', () => mostrarTurmas(null));
+baixarSelecionadasBtn.addEventListener('click', () => { const c = selecao.exigir(); if (c) baixarPdf(c); });
+baixarTodasBtn.addEventListener('click', () => baixarPdf(null));
 
-baixarSelecionadasBtn.addEventListener('click', () => {
-  const codigos = Array.from(document.querySelectorAll('.turma-check:checked')).map((c) => c.value);
-  if (!codigos.length) {
-    statusEl.textContent = 'Selecione ao menos uma turma.';
-    return;
+// ---------- inicialização ----------
+
+(async () => {
+  try {
+    const emAndamento = await carregarLista();
+    if (emAndamento) await acompanharSyncEmAndamento();
+  } catch (err) {
+    status.erro(err, 'EF-504');
+    console.error(err);
   }
-  window.location.href = `/api/tarefas/pdf?codigos=${codigos.join(',')}`;
-});
-
-baixarTodasBtn.addEventListener('click', () => {
-  window.location.href = '/api/tarefas/pdf';
-});
-
-carregarTurmas().catch((err) => {
-  statusEl.textContent = 'Erro ao carregar turmas.';
-  console.error(err);
-});
+})();

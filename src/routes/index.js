@@ -9,6 +9,7 @@ const { syncTurmas } = require('../syncTurmas');
 const { syncTarefasParaTurmas } = require('../syncTarefas');
 const { generateTurmaPdf, generateTodasTurmasPdf } = require('../pdfReport');
 const { generateTarefasPdf } = require('../pdfReportTarefas');
+const { ErroApp, responderErro } = require('../erros');
 
 function montarTurmaComGrade(codigo) {
   const turma = getTurmaByCodigo(codigo);
@@ -26,7 +27,9 @@ function montarTurmaComGrade(codigo) {
 }
 
 let syncInProgress = false;
+let syncProgresso = null; // { etapa, concluidas, total, atual } enquanto sincroniza turmas
 let tarefasSyncInProgress = false;
+let tarefasSyncProgresso = null; // { concluidas, total, atual } enquanto sincroniza
 
 router.get('/turmas', (req, res) => {
   res.json(getTurmas());
@@ -36,13 +39,18 @@ router.get('/turmas/:codigo/alunos', (req, res) => {
   res.json(getAlunosByTurma(req.params.codigo));
 });
 
+// ?codigos=111,222 (opcional) filtra as turmas; sem o parametro, retorna todas
+function codigosDaQuery(req) {
+  return req.query.codigos ? String(req.query.codigos).split(',').filter(Boolean) : undefined;
+}
+
 router.get('/turmas-com-alunos', (req, res) => {
-  res.json(getTurmasComAlunos());
+  res.json(getTurmasComAlunos(codigosDaQuery(req)));
 });
 
 router.get('/turmas/:codigo/pdf', async (req, res) => {
   const turma = getTurmaByCodigo(req.params.codigo);
-  if (!turma) return res.status(404).json({ error: 'Turma não encontrada.' });
+  if (!turma) return responderErro(res, new ErroApp('EF-401', `turma ${req.params.codigo}`));
 
   try {
     const alunos = getAlunosByTurma(req.params.codigo);
@@ -53,14 +61,16 @@ router.get('/turmas/:codigo/pdf', async (req, res) => {
     });
     res.send(buffer);
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Falha ao gerar PDF da turma.' });
+    responderErro(res, err, 'EF-402');
   }
 });
 
 router.get('/turmas-com-alunos/pdf', async (req, res) => {
+  const codigos = codigosDaQuery(req);
+  const turmas = getTurmasComAlunos(codigos);
+  if (codigos && !turmas.length) return responderErro(res, new ErroApp('EF-401', `turmas ${codigos.join(', ')}`));
+
   try {
-    const turmas = getTurmasComAlunos();
     const buffer = await generateTodasTurmasPdf(turmas);
     res.set({
       'Content-Type': 'application/pdf',
@@ -68,28 +78,28 @@ router.get('/turmas-com-alunos/pdf', async (req, res) => {
     });
     res.send(buffer);
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Falha ao gerar PDF das turmas.' });
+    responderErro(res, err, 'EF-403');
   }
 });
 
 router.get('/sync/status', (req, res) => {
-  res.json({ lastSync: getLastSync(), syncInProgress });
+  res.json({ lastSync: getLastSync(), syncInProgress, progresso: syncProgresso });
 });
 
 router.post('/sync', async (req, res) => {
   if (syncInProgress) {
-    return res.status(409).json({ error: 'Já existe uma sincronização em andamento.' });
+    return responderErro(res, new ErroApp('EF-201'));
   }
   syncInProgress = true;
+  syncProgresso = null;
   try {
-    const result = await syncTurmas();
+    const result = await syncTurmas((p) => { syncProgresso = p; });
     res.json({ ok: true, lastSync: getLastSync(), ...result });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Falha ao sincronizar com o Athus.' });
+    responderErro(res, err, 'EF-900');
   } finally {
     syncInProgress = false;
+    syncProgresso = null;
   }
 });
 
@@ -109,7 +119,7 @@ router.get('/tarefas/turmas', (req, res) => {
 
 router.get('/tarefas/:codigo/grid', (req, res) => {
   const turma = montarTurmaComGrade(req.params.codigo);
-  if (!turma) return res.status(404).json({ error: 'Turma não encontrada.' });
+  if (!turma) return responderErro(res, new ErroApp('EF-401', `turma ${req.params.codigo}`));
   res.json(turma);
 });
 
@@ -127,14 +137,13 @@ router.get('/tarefas/pdf', async (req, res) => {
     });
     res.send(buffer);
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Falha ao gerar PDF de tarefas.' });
+    responderErro(res, err, 'EF-404');
   }
 });
 
 router.post('/tarefas/sync', async (req, res) => {
   if (tarefasSyncInProgress) {
-    return res.status(409).json({ error: 'Já existe uma sincronização de tarefas em andamento.' });
+    return responderErro(res, new ErroApp('EF-301'));
   }
 
   const { codigos } = req.body || {};
@@ -143,19 +152,20 @@ router.post('/tarefas/sync', async (req, res) => {
     : getTurmas().filter((t) => t.curso !== 'Kids').map((t) => t.codigo);
 
   tarefasSyncInProgress = true;
+  tarefasSyncProgresso = { concluidas: 0, total: alvo.length, atual: null };
   try {
-    const resultado = await syncTarefasParaTurmas(alvo);
+    const resultado = await syncTarefasParaTurmas(alvo, (p) => { tarefasSyncProgresso = p; });
     res.json({ ok: true, resultado });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Falha ao sincronizar tarefas com o Athus.' });
+    responderErro(res, err, 'EF-900');
   } finally {
     tarefasSyncInProgress = false;
+    tarefasSyncProgresso = null;
   }
 });
 
 router.get('/tarefas/sync/status', (req, res) => {
-  res.json({ syncInProgress: tarefasSyncInProgress });
+  res.json({ syncInProgress: tarefasSyncInProgress, progresso: tarefasSyncProgresso });
 });
 
 module.exports = router;

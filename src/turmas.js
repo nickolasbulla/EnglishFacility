@@ -1,16 +1,22 @@
+const { comAjax, comRecarga, abrirPagina } = require('./erpClient');
+const { ErroApp } = require('./erros');
+
 const TURMA_URL_PATH = '/cadastro/turma';
 const STATUS_PERMITIDOS = ['Ativo', 'Aguardando início das aulas'];
 
 async function gotoTurmaPage(page) {
-  const base = process.env.ATHUS_URL.replace(/\/$/, '');
-  await page.goto(base + TURMA_URL_PATH, { waitUntil: 'networkidle' });
-  await page.waitForTimeout(500);
+  await abrirPagina(page, TURMA_URL_PATH);
 }
 
 function extractRows(page, tableSelector) {
   return page.$$eval(`${tableSelector} tbody tr`, (trs) =>
     trs.map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => td.textContent.trim()))
   );
+}
+
+function linhaParaTurma(cols) {
+  const [codigo, curso, sala, vagas, vagasDisp, professor, ativo] = cols;
+  return { codigo, curso, sala, vagas, vagasDisp, professor, ativo };
 }
 
 async function isNextPageDisabled(page) {
@@ -28,33 +34,37 @@ async function listTurmas(page) {
   const turmas = [];
   while (true) {
     const rows = await extractRows(page, '#tabelaConsultaTurma');
-    for (const cols of rows) {
-      const [codigo, curso, sala, vagas, vagasDisp, professor, ativo] = cols;
-      turmas.push({ codigo, curso, sala, vagas, vagasDisp, professor, ativo });
-    }
+    for (const cols of rows) turmas.push(linhaParaTurma(cols));
 
     if (await isNextPageDisabled(page)) break;
-    await page.locator('.ui-paginator-next').first().click();
-    await page.waitForTimeout(600);
+    await comAjax(page, 'tabelaConsultaTurma', () => page.locator('.ui-paginator-next').first().click());
   }
 
   return turmas.filter((t) => t.ativo === 'Ativo');
 }
 
-// assume que a pagina de turma ja esta aberta (gotoTurmaPage ja chamado antes)
-// filtra pelo codigo, seleciona a linha e le a tabela "Alunos para a Turma"
-async function getAlunosDaTurma(page, codigo) {
+// assume que a pagina de turma ja esta aberta. Filtra a tabela pelo codigo, seleciona a linha
+// com exatamente esse codigo e abre o cadastro da turma (recarrega a pagina; a tabela de
+// consulta continua disponivel para a proxima turma). Retorna os dados atuais da turma
+// (curso, sala, professor...) lidos da linha. Lanca EF-309 se a turma nao existe mais no Athus.
+async function abrirCadastroDaTurma(page, codigo) {
   const filterInput = page.locator('#tabelaConsultaTurma thead input').first();
-  await filterInput.fill(String(codigo));
-  await filterInput.press('Enter');
-  await page.waitForTimeout(800);
+  await comAjax(page, 'tabelaConsultaTurma', async () => {
+    await filterInput.fill(String(codigo));
+    await filterInput.press('Enter');
+  });
 
-  const row = page.locator('#tabelaConsultaTurma tbody tr').first();
-  await row.click();
-  await page.waitForTimeout(300);
-  await page.click('#botaoSelecionar');
-  await page.waitForTimeout(1000);
+  const rows = await extractRows(page, '#tabelaConsultaTurma');
+  const indice = rows.findIndex((cols) => cols[0] === String(codigo));
+  if (indice < 0) throw new ErroApp('EF-309', `turma ${codigo}`);
 
+  await page.locator('#tabelaConsultaTurma tbody tr').nth(indice).click(); // selecao e' so no navegador
+  await comRecarga(page, () => page.click('#botaoSelecionar'));
+  return linhaParaTurma(rows[indice]);
+}
+
+// le a tabela "Alunos para a Turma" do cadastro de turma aberto (so alunos ativos/aguardando)
+async function lerAlunosDaPagina(page) {
   const rows = await page.evaluate(() => {
     const tables = Array.from(document.querySelectorAll('table'));
     const t = tables.find((tb) => tb.querySelector('thead')?.textContent?.trim() === 'AlunoStatus');
@@ -69,4 +79,23 @@ async function getAlunosDaTurma(page, codigo) {
     .filter((a) => STATUS_PERMITIDOS.includes(a.status));
 }
 
-module.exports = { gotoTurmaPage, listTurmas, getAlunosDaTurma };
+// le o campo "Livro" do cadastro de turma aberto
+async function lerLivroDaPagina(page) {
+  return page.evaluate(() => {
+    const all = Array.from(document.querySelectorAll('td, label, span'));
+    const label = all.find((l) => l.textContent.trim().replace(/\s*\*$/, '') === 'Livro');
+    if (!label) return null;
+    const input = label.parentElement.querySelector('input');
+    return input ? input.value.trim() : null;
+  });
+}
+
+// assume que a pagina de turma ja esta aberta (gotoTurmaPage ja chamado antes)
+async function getAlunosDaTurma(page, codigo) {
+  await abrirCadastroDaTurma(page, codigo);
+  return lerAlunosDaPagina(page);
+}
+
+module.exports = {
+  gotoTurmaPage, abrirCadastroDaTurma, lerAlunosDaPagina, lerLivroDaPagina, listTurmas, getAlunosDaTurma,
+};
