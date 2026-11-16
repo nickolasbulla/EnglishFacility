@@ -70,7 +70,7 @@ async function syncTarefasParaTurmas(codigos, onProgress = () => {}) {
     for (const l of lidas) {
       try {
         const alunos = l.alunos.map(({ aluno }) => ({ aluno, dataNascimento: datas.get(aluno) || null }));
-        await etapa('EF-308', `turma ${l.codigo}`, () => atualizarTurmaEAlunos(l.turma, alunos));
+        await etapa('EF-308', `turma ${l.codigo}`, () => atualizarTurmaEAlunos({ ...l.turma, livro: l.livro }, alunos));
         if (!l.livro || !LIVROS_SUPORTADOS.includes(l.livro)) {
           await etapa('EF-308', `turma ${l.codigo}`, () => replaceTurmaLicoes(l.codigo, l.livro, false, []));
           resultados.set(l.codigo, { codigo: l.codigo, livro: l.livro, suportado: false, alunos: alunos.length });

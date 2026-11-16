@@ -1,5 +1,5 @@
 const { withLoggedInPage } = require('./erpClient');
-const { gotoTurmaPage, listTurmas, getAlunosDaTurma } = require('./turmas');
+const { gotoTurmaPage, listTurmas, abrirCadastroDaTurma, lerAlunosDaPagina, lerLivroDaPagina } = require('./turmas');
 const { gotoAlunoPage, getDataNascimento } = require('./alunoDetails');
 const { replaceTurmasData, getDatasNascimentoConhecidas } = require('./db');
 const { etapa } = require('./erros');
@@ -15,8 +15,12 @@ async function syncTurmas(onProgress = () => {}) {
     const turmasBrutas = [];
     for (const [i, turma] of turmas.entries()) {
       onProgress({ etapa: 'Etapa 1/2 · alunos das turmas', concluidas: i, total: turmas.length, atual: `turma ${turma.codigo}` });
-      const alunos = await etapa('EF-203', `turma ${turma.codigo}`, () => getAlunosDaTurma(page, turma.codigo));
-      turmasBrutas.push({ ...turma, alunos });
+      // no cadastro da turma: dados atuais da linha, alunos ativos e livro (mesma tela, sem custo extra)
+      const lida = await etapa('EF-203', `turma ${turma.codigo}`, async () => {
+        const dados = await abrirCadastroDaTurma(page, turma.codigo);
+        return { ...dados, alunos: await lerAlunosDaPagina(page), livro: await lerLivroDaPagina(page) };
+      });
+      turmasBrutas.push(lida);
     }
 
     // data de nascimento nao muda: reaproveita as ja salvas e so busca no Athus

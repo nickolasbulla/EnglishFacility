@@ -30,6 +30,7 @@ Procure o código abaixo para saber o que aconteceu e o que fazer.
 | **EF-001** | Configuração incompleta: faltam variáveis no arquivo .env. | O arquivo `.env` não existe ou falta `ATHUS_URL`, `ATHUS_USER` ou `ATHUS_PASS`. O detalhe mostra quais faltam. | Criar ou completar o `.env` na raiz do projeto. |
 | **EF-002** | Não foi possível abrir o navegador automatizado (Playwright). | O Chromium do Playwright não está instalado ou foi apagado (comum depois de atualizar o Playwright). | Rodar `npx playwright install chromium`. |
 | **EF-003** | A porta do servidor já está em uso. | Já existe outro servidor (ou outro programa) usando a porta 3000. | Fechar o outro servidor, ou iniciar em outra porta: `PORT=3001 npm start`. |
+| **EF-004** | Modelo da chamada (pasta modelos/) ausente ou inválido. | O arquivo `modelos/chamada.xlsx` (turmas regulares) ou `modelos/chamada-kids.xlsx` (turmas Kids) foi apagado, renomeado, ou as abas `Plan1`/`Plan2` foram renomeadas. O detalhe mostra qual. | Restaurar o arquivo pelo git (`git checkout -- modelos/`). |
 
 ## EF-1xx — Conexão e login no Athus
 
@@ -68,7 +69,7 @@ Exceto EF-301, estes erros são **por turma**: a turma com erro é pulada (os da
 | **EF-308** | Falha ao salvar os dados da turma (alunos ou tarefas) no banco local. | Problema no arquivo `data/athus.db` (ver EF-206). | Ver EF-206. |
 | **EF-309** | Turma não encontrada no cadastro de turmas do Athus (excluída?). | A turma foi excluída no Athus depois da última sincronização de turmas. Também pode aparecer na sincronização de turmas, se a turma for excluída enquanto ela roda. | Rodar "Atualizar todas" na página Turmas. |
 
-## EF-4xx — Consultas e geração de PDF
+## EF-4xx — Consultas e geração de PDF / XLSX
 
 | Código | Mensagem | Causa provável | O que fazer |
 |---|---|---|---|
@@ -76,8 +77,10 @@ Exceto EF-301, estes erros são **por turma**: a turma com erro é pulada (os da
 | **EF-402** | Falha ao gerar o PDF da turma. | O navegador automatizado não abriu (ver EF-002) ou faltou memória. | Tentar de novo. A linha `causa:` no console mostra o motivo. |
 | **EF-403** | Falha ao gerar o PDF das turmas (selecionadas ou todas). | Igual a EF-402. | Igual a EF-402. |
 | **EF-404** | Falha ao gerar o PDF de tarefas. | Igual a EF-402. | Igual a EF-402. |
+| **EF-405** | A turma tem mais alunos do que as linhas do modelo de chamada (13 regular, 12 Kids). | A turma passou do limite de linhas do modelo (13 no regular, 12 no Kids). O detalhe mostra a turma, a quantidade e o modelo. | Avisar o responsável pelo sistema: o modelo de chamada precisa ganhar linhas. |
+| **EF-406** | Falha ao gerar o XLSX da chamada. | Erro ao preencher o modelo ou ao montar o .zip. | Tentar de novo. A linha `causa:` no console mostra o motivo. |
 
-Os erros de PDF aparecem como uma página de texto com o código (`"codigo": "EF-40x"`), porque o PDF é aberto direto pelo navegador.
+Os erros de PDF e de XLSX aparecem como uma página de texto com o código (`"codigo": "EF-40x"`), porque o arquivo é aberto direto pelo navegador.
 
 ## EF-5xx — Tela (navegador)
 

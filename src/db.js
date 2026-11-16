@@ -43,6 +43,12 @@ db.exec(`
   );
 `);
 
+// migracao: livro da turma (lido do cadastro da turma nas sincronizacoes de turmas e de tarefas;
+// usado pela chamada, que inclui turmas Kids, fora da sincronizacao de tarefas)
+if (!db.prepare('PRAGMA table_info(turmas)').all().some((c) => c.name === 'livro')) {
+  db.exec('ALTER TABLE turmas ADD COLUMN livro TEXT');
+}
+
 // substitui o conteudo de turmas/alunos por um snapshot novo, numa transacao.
 // turmas sao atualizadas no lugar (upsert) em vez de apagadas, pois turma_licoes tem FK para turmas;
 // turmas que sumiram do Athus sao removidas junto com os dados de tarefas delas
@@ -60,18 +66,19 @@ const replaceTurmasData = db.transaction((turmasComAlunos) => {
   }
 
   const insertTurma = db.prepare(`
-    INSERT INTO turmas (codigo, curso, sala, vagas, vagasDisp, professor, ativo)
-    VALUES (@codigo, @curso, @sala, @vagas, @vagasDisp, @professor, @ativo)
+    INSERT INTO turmas (codigo, curso, sala, vagas, vagasDisp, professor, ativo, livro)
+    VALUES (@codigo, @curso, @sala, @vagas, @vagasDisp, @professor, @ativo, @livro)
     ON CONFLICT(codigo) DO UPDATE SET
       curso = excluded.curso, sala = excluded.sala, vagas = excluded.vagas,
-      vagasDisp = excluded.vagasDisp, professor = excluded.professor, ativo = excluded.ativo
+      vagasDisp = excluded.vagasDisp, professor = excluded.professor, ativo = excluded.ativo,
+      livro = excluded.livro
   `);
   const insertAluno = db.prepare(`
     INSERT INTO turma_alunos (turma_codigo, aluno, data_nascimento) VALUES (?, ?, ?)
   `);
 
   for (const turma of turmasComAlunos) {
-    insertTurma.run(turma);
+    insertTurma.run({ livro: null, ...turma });
     for (const a of turma.alunos) {
       insertAluno.run(turma.codigo, a.aluno, a.dataNascimento);
     }
@@ -89,9 +96,9 @@ const replaceTurmasData = db.transaction((turmasComAlunos) => {
 const atualizarTurmaEAlunos = db.transaction((turma, alunos) => {
   db.prepare(`
     UPDATE turmas SET curso = @curso, sala = @sala, vagas = @vagas, vagasDisp = @vagasDisp,
-      professor = @professor, ativo = @ativo
+      professor = @professor, ativo = @ativo, livro = @livro
     WHERE codigo = @codigo
-  `).run(turma);
+  `).run({ livro: null, ...turma });
   db.prepare('DELETE FROM turma_alunos WHERE turma_codigo = ?').run(turma.codigo);
   const insert = db.prepare('INSERT INTO turma_alunos (turma_codigo, aluno, data_nascimento) VALUES (?, ?, ?)');
   for (const a of alunos) insert.run(turma.codigo, a.aluno, a.dataNascimento);

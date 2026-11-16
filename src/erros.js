@@ -14,6 +14,7 @@ const ERROS = {
   'EF-001': { status: 500, mensagem: 'Configuração incompleta: faltam variáveis no arquivo .env.' },
   'EF-002': { status: 500, mensagem: 'Não foi possível abrir o navegador automatizado (Playwright).' },
   'EF-003': { status: 500, mensagem: 'A porta do servidor já está em uso.' },
+  'EF-004': { status: 500, mensagem: 'Modelo da chamada (pasta modelos/) ausente ou inválido.' },
 
   'EF-101': { status: 502, mensagem: 'Não foi possível acessar o Athus.' },
   'EF-102': { status: 502, mensagem: 'Login no Athus recusado (usuário ou senha inválidos).' },
@@ -40,6 +41,8 @@ const ERROS = {
   'EF-402': { status: 500, mensagem: 'Falha ao gerar o PDF da turma.' },
   'EF-403': { status: 500, mensagem: 'Falha ao gerar o PDF das turmas (selecionadas ou todas).' },
   'EF-404': { status: 500, mensagem: 'Falha ao gerar o PDF de tarefas.' },
+  'EF-405': { status: 422, mensagem: 'A turma tem mais alunos do que as linhas do modelo de chamada (13 regular, 12 Kids).' },
+  'EF-406': { status: 500, mensagem: 'Falha ao gerar o XLSX da chamada.' },
 
   'EF-900': { status: 500, mensagem: 'Erro inesperado no servidor.' },
 };

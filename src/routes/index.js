@@ -9,6 +9,7 @@ const { syncTurmas } = require('../syncTurmas');
 const { syncTarefasParaTurmas } = require('../syncTarefas');
 const { generateTurmaPdf, generateTodasTurmasPdf } = require('../pdfReport');
 const { generateTarefasPdf } = require('../pdfReportTarefas');
+const { gerarChamadaXlsx, gerarChamadasZip, nomeArquivo } = require('../chamada');
 const { ErroApp, responderErro } = require('../erros');
 
 function montarTurmaComGrade(codigo) {
@@ -79,6 +80,29 @@ router.get('/turmas-com-alunos/pdf', async (req, res) => {
     res.send(buffer);
   } catch (err) {
     responderErro(res, err, 'EF-403');
+  }
+});
+
+// chamada (xlsx): ?codigos=111 -> um .xlsx; ?codigos=111,222 ou sem codigos (todas) -> .zip com um xlsx por turma
+router.get('/chamada/xlsx', async (req, res) => {
+  const codigos = codigosDaQuery(req);
+  const turmas = getTurmasComAlunos(codigos);
+  if (codigos && !turmas.length) return responderErro(res, new ErroApp('EF-401', `turmas ${codigos.join(', ')}`));
+
+  try {
+    const itens = turmas.map((t) => ({ turma: t, alunos: t.alunos.map((a) => a.aluno) }));
+    const unica = codigos && itens.length === 1;
+    const buffer = unica ? await gerarChamadaXlsx(itens[0].turma, itens[0].alunos) : await gerarChamadasZip(itens);
+    const nome = unica ? nomeArquivo(itens[0].turma) : 'chamadas.zip';
+    res.set({
+      'Content-Type': unica
+        ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        : 'application/zip',
+      'Content-Disposition': `attachment; filename="${nome.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(nome)}`,
+    });
+    res.send(buffer);
+  } catch (err) {
+    responderErro(res, err, 'EF-406');
   }
 });
 
