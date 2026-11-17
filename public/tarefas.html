@@ -3,59 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>EnglishFacility — Tarefas</title>
+  <title>Tarefas — EnglishFacility</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232257a8'/%3E%3Ctext x='16' y='21.5' font-family='Segoe UI,Arial' font-size='14' font-weight='700' fill='white' text-anchor='middle'%3EEF%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="estilo.css" />
 </head>
+<!-- Página montada por pagina.js (padrão único). Não adicionar HTML/CSS próprios aqui. -->
 <body>
-  <header class="topo">
-    <div class="marca">EnglishFacility</div>
-    <nav>
-      <a href="index.html">Turmas</a>
-      <a href="tarefas.html" class="ativo">Tarefas</a>
-      <a href="chamada.html">Chamada</a>
-    </nav>
-  </header>
-
-  <main class="pagina">
-    <h1>Relatório de Tarefas</h1>
-    <p class="descricao">Percentual de acerto de cada aluno em cada lição de homework. Turmas Kids não participam.</p>
-
-    <section class="painel-sync">
-      <div class="botoes">
-        <button id="atualizarSelecionadasBtn" class="btn btn-primario">Atualizar selecionadas</button>
-        <button id="atualizarTodasBtn" class="btn btn-primario">Atualizar todas</button>
-      </div>
-      <span id="ultimaAtualizacao" class="ultima-atualizacao">Última atualização: carregando...</span>
-    </section>
-    <div id="progresso" hidden></div>
-
-    <div class="barra-acoes">
-      <button id="verSelecionadasBtn" class="btn">Ver selecionadas</button>
-      <button id="verTodasBtn" class="btn">Ver todas</button>
-      <button id="baixarSelecionadasBtn" class="btn">Baixar PDF das selecionadas</button>
-      <button id="baixarTodasBtn" class="btn">Baixar PDF de todas</button>
-    </div>
-    <div id="status" class="status"></div>
-
-    <table id="listaTurmas" class="tabela">
-      <thead>
-        <tr>
-          <th class="col-check"><input type="checkbox" id="marcarTodas" title="Marcar/desmarcar todas" /></th>
-          <th>Turma</th>
-          <th>Professor</th>
-          <th>Livro</th>
-          <th class="col-data">Última atualização</th>
-        </tr>
-      </thead>
-      <tbody><tr><td colspan="5" class="vazia">Carregando turmas...</td></tr></tbody>
-    </table>
-
-    <div id="resultado" class="resultado"></div>
-  </main>
-
+  <noscript>Este sistema precisa de JavaScript habilitado.</noscript>
   <script src="erros.js"></script>
   <script src="progresso.js"></script>
   <script src="comum.js"></script>
+  <script src="pagina.js"></script>
   <script src="tarefas.js"></script>
 </body>
 </html>

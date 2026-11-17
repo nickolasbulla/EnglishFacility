@@ -35,11 +35,17 @@ async function fetchApi(url, opcoes, codigoPadrao) {
   return data;
 }
 
-// texto para mostrar na tela: "Erro EF-xxx: mensagem (detalhe)".
+// partes do erro para exibir: { codigo, mensagem, detalhe, dica }.
 // dicaServidor: acrescenta "detalhes no console do servidor" quando o erro veio do servidor (nao EF-5xx)
-function textoErro(err, codigoPadrao, { dicaServidor = false } = {}) {
-  const codigo = err.codigo || codigoPadrao;
-  const mensagem = err.codigo ? err.message : (ERROS_TELA[codigoPadrao] || err.message);
-  const dica = dicaServidor && !codigo.startsWith('EF-5') ? ' — detalhes no console do servidor.' : '';
-  return `Erro ${codigo}: ${mensagem}${err.detalhe ? ` (${err.detalhe})` : ''}${dica}`;
+function dadosErro(err, codigoPadrao, { dicaServidor = false } = {}) {
+  const codigo = err.codigo || codigoPadrao || 'EF-900';
+  const mensagem = err.codigo ? err.message : (ERROS_TELA[codigoPadrao] || err.message || 'Erro inesperado.');
+  const dica = dicaServidor && !codigo.startsWith('EF-5') ? 'Detalhes no console do servidor.' : '';
+  return { codigo, mensagem, detalhe: err.detalhe || null, dica };
+}
+
+// texto para mostrar na tela: "Erro EF-xxx: mensagem (detalhe)"
+function textoErro(err, codigoPadrao, opcoes) {
+  const e = dadosErro(err, codigoPadrao, opcoes);
+  return `Erro ${e.codigo}: ${e.mensagem}${e.detalhe ? ` (${e.detalhe})` : ''}${e.dica ? ` — ${e.dica}` : ''}`;
 }
