@@ -13,7 +13,7 @@ function tabelaAlunosHtml(alunos) {
 }
 
 function blocoHtml(t) {
-  return blocoTurmaHtml(t, `Sala: ${escapeHtml(t.sala)} · ${t.alunos.length} aluno(s)`, tabelaAlunosHtml(t.alunos));
+  return blocoTurmaHtml(t, `${t.alunos.length} aluno(s)`, tabelaAlunosHtml(t.alunos));
 }
 
 async function generateTodasTurmasPdf(turmas) {

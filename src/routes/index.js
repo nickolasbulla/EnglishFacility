@@ -134,6 +134,7 @@ router.get('/tarefas/turmas', (req, res) => {
     const meta = metaPorCodigo.get(t.codigo);
     return {
       ...t,
+      alunos: getAlunosByTurma(t.codigo), // para a busca por aluno
       livro: meta ? meta.livro : null,
       suportado: meta ? !!meta.suportado : null,
       lastSync: meta ? meta.last_sync : null,

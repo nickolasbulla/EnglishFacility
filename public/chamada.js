@@ -15,7 +15,6 @@ function primeiroNomeProfessor(professor) {
 criarPaginaDeTurmas({
   id: 'chamada',
   titulo: 'Relatório de Chamada',
-  descricao: 'Planilha de chamada (XLSX) de cada turma: professor, turma, livro e alunos em ordem alfabética. Turmas Kids usam a ficha Kids. A4 paisagem, uma folha por aba.',
   vazio: 'Nenhuma turma salva. Clique em "Atualizar todas" para buscar do Athus.',
 
   async carregar() {

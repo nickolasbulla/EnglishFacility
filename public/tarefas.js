@@ -40,7 +40,6 @@ function atualizacaoHtml(iso) {
 criarPaginaDeTurmas({
   id: 'tarefas',
   titulo: 'Relatório de Tarefas',
-  descricao: 'Percentual de acerto de cada aluno em cada lição de homework. Turmas Kids não participam.',
   vazio: 'Nenhuma turma salva. Atualize as turmas na página Turmas.',
   codigoErroCarregar: 'EF-504',
 

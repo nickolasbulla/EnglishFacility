@@ -1,9 +1,9 @@
 // Motor único das páginas de turmas. Toda página do sistema é uma chamada a
-// criarPaginaDeTurmas(config) — a estrutura, o visual e o comportamento (busca, filtros,
-// seleção, sincronização, painel "Ver", downloads, mensagens) vêm daqui, iguais para todas.
+// criarPaginaDeTurmas(config) — a estrutura, o visual e o comportamento (busca,
+// seleção, sincronização, detalhe expandido na linha, downloads, mensagens) vêm daqui, iguais para todas.
 //
 // config:
-//   id, titulo, descricao
+//   id, titulo
 //   carregar()            -> Promise<{ turmas, lastSync, syncInProgress }>
 //   colunas               [{ titulo, classe?, html(turma) }]  (a coluna "Turma" é sempre a primeira)
 //   linhaClasse(turma)?   classe extra da linha
@@ -11,20 +11,23 @@
 //   avisos(turmas)?       [texto] — alertas persistentes no topo da lista
 //   sync: { statusUrl, botoes: [{ id, rotulo, selecionadas? }], iniciar(codigos|null) -> { url, opcoes? },
 //           resumo(resposta) -> { tipo: 'sucesso'|'aviso', texto, detalhe? } }
-//   ver:  { carregar(codigos|null) -> Promise<[item]>, bloco(item) -> { meta: [[rotulo, valor]], conteudo }, topo? }
+//   ver:  { carregar([codigo]) -> Promise<[item]>, bloco(item) -> { meta: [[rotulo, valor]], conteudo }, topo? }
+//         (clicar na linha expande o detalhe dela logo abaixo; clicar de novo recolhe.
+//          várias turmas = selecionar e baixar)
 //   baixar: { formato: 'PDF'|'XLSX', url(codigos|null) }
 //   vazio: texto quando não há turmas salvas
 
 function criarPaginaDeTurmas(cfg) {
   const raiz = montarEstrutura(cfg.id);
   const notificar = criarNotificacoes();
-  const painel = criarPainel();
 
   let turmas = [];
   let lastSync = null;
   const selecionadas = new Set();
-  const filtro = { texto: '', curso: null };
-  const totalColunas = cfg.colunas.length + 2;
+  const filtro = { texto: '' };
+  let aberta = null;                 // código da turma expandida (só uma por vez)
+  const detalhes = new Map();        // código -> html do detalhe já carregado (limpo a cada recarga)
+  const totalColunas = cfg.colunas.length + 3; // seleção + turma + colunas + baixar
 
   // ---------- estrutura ----------
   const botoesSyncHtml = cfg.sync.botoes.map((b) => `
@@ -35,7 +38,6 @@ function criarPaginaDeTurmas(cfg) {
   raiz.innerHTML = `
     <header class="cabecalho-pagina">
       <h1>${escapeHtml(cfg.titulo)}</h1>
-      <p>${escapeHtml(cfg.descricao)}</p>
     </header>
 
     <section class="cartao cartao-sync" aria-label="Sincronização com o Athus">
@@ -54,26 +56,16 @@ function criarPaginaDeTurmas(cfg) {
       <div class="barra-ferramentas">
         <div class="busca">
           ${icone('buscar')}
-          <input id="busca" type="search" placeholder="Buscar por turma, professor, livro..." aria-label="Buscar turmas" autocomplete="off" />
+          <input id="busca" type="search" placeholder="Buscar por turma, aluno, professor, livro..." aria-label="Buscar turmas ou alunos" autocomplete="off" />
           <button class="btn btn-fantasma btn-icone limpar" id="limparBusca" title="Limpar busca" hidden>${icone('fechar')}</button>
         </div>
         <div class="acoes-lista">
-          <div class="grupo-acoes" role="group" aria-label="Ver">
-            <span class="rotulo-grupo">${icone('ver')}Ver</span>
-            <button class="btn" id="verSelecionadasBtn">Selecionadas</button>
-            <button class="btn" id="verTodasBtn">Todas <span class="contador" id="contVer"></span></button>
-          </div>
           <div class="grupo-acoes" role="group" aria-label="Baixar ${escapeHtml(cfg.baixar.formato)}">
             <span class="rotulo-grupo">${icone('baixar')}Baixar ${escapeHtml(cfg.baixar.formato)}</span>
             <button class="btn" id="baixarSelecionadasBtn">Selecionadas</button>
             <button class="btn" id="baixarTodasBtn">Todas <span class="contador" id="contBaixar"></span></button>
           </div>
         </div>
-      </div>
-      <div class="filtros" id="filtros" hidden></div>
-      <div class="selecao-info" id="selecaoInfo">
-        <span id="selecaoTexto"></span>
-        <button class="btn btn-fantasma" id="limparSelecao">Limpar seleção</button>
       </div>
       <div class="alerta-pagina" id="alertaPagina"></div>
       <div class="tabela-envelope">
@@ -82,11 +74,18 @@ function criarPaginaDeTurmas(cfg) {
             <th class="col-check"><input type="checkbox" id="marcarTodas" title="Marcar/desmarcar as turmas exibidas" aria-label="Marcar todas" /></th>
             <th>Turma</th>
             ${cfg.colunas.map((c) => `<th class="${c.classe || ''}">${escapeHtml(c.titulo)}</th>`).join('')}
+            <th class="col-acao"><span class="sr-only">Baixar</span></th>
           </tr></thead>
           <tbody id="corpoLista">${linhasEsqueleto()}</tbody>
         </table>
       </div>
-      <div class="rodape-lista" id="rodapeLista">&nbsp;</div>
+      <div class="rodape-lista" id="rodapeLista">
+        <span id="rodapeTexto"></span>
+        <div class="selecao-info" id="selecaoInfo" aria-live="polite">
+          <span id="selecaoTexto"></span>
+          <button class="btn btn-fantasma" id="limparSelecao">Limpar seleção</button>
+        </div>
+      </div>
     </section>`;
 
   const $ = (id) => document.getElementById(id);
@@ -101,16 +100,40 @@ function criarPaginaDeTurmas(cfg) {
   }
 
   // ---------- filtro e seleção ----------
+  // busca: a turma aparece se o texto bate com os dados dela (código, curso, professor, livro)
+  // OU com o nome de algum aluno. Aluno: cada palavra digitada tem que ser o começo de uma palavra
+  // do nome, em qualquer ordem ("maria" -> todas as Marias; "maria valentina" -> só quem tem as duas)
+  let encontrados = new Map(); // código da turma -> nomes dos alunos que bateram com a busca
+
+  const nomesAlunos = (t) => (t.alunos || []).map((a) => (typeof a === 'string' ? a : a.aluno));
+  const palavrasDaBusca = () => normalizar(filtro.texto.trim()).split(/\s+/).filter(Boolean);
+  function alunoBate(nome, palavras) {
+    const doNome = normalizar(nome).split(/[\s-]+/);
+    return palavras.every((p) => doNome.some((w) => w.startsWith(p)));
+  }
+
   function visiveis() {
     const termo = normalizar(filtro.texto.trim());
+    encontrados = new Map();
+    if (!termo) return turmas;
+    const palavras = palavrasDaBusca();
     return turmas.filter((t) => {
-      if (filtro.curso && simplificarCurso(t.curso) !== filtro.curso) return false;
-      if (!termo) return true;
-      const campos = [t.codigo, simplificarCurso(t.curso), t.professor, t.sala, t.livro];
-      return campos.some((c) => normalizar(c).includes(termo));
+      const alunos = nomesAlunos(t).filter((n) => alunoBate(n, palavras));
+      if (alunos.length) encontrados.set(String(t.codigo), alunos);
+      const campos = [t.codigo, simplificarCurso(t.curso), t.professor, t.livro];
+      return alunos.length > 0 || campos.some((c) => normalizar(c).includes(termo));
     });
   }
-  const filtroAtivo = () => !!(filtro.texto.trim() || filtro.curso);
+
+  // nome do aluno com o trecho buscado destacado
+  function destacarAluno(nome, palavras) {
+    return nome.split(/(\s+)/).map((w) => {
+      const n = normalizar(w);
+      const p = palavras.filter((x) => n.startsWith(x)).sort((a, b) => b.length - a.length)[0];
+      return p ? `<mark>${escapeHtml(w.slice(0, p.length))}</mark>${escapeHtml(w.slice(p.length))}` : escapeHtml(w);
+    }).join('');
+  }
+  const filtroAtivo = () => !!filtro.texto.trim();
   const codigosSelecionados = () => turmas.filter((t) => selecionadas.has(String(t.codigo))).map((t) => String(t.codigo));
   // "Todas" = todas as turmas exibidas (respeita busca/filtro); null = todas, sem filtro
   const codigosTodas = () => (filtroAtivo() ? visiveis().map((t) => String(t.codigo)) : null);
@@ -122,21 +145,12 @@ function criarPaginaDeTurmas(cfg) {
   }
 
   // ---------- renderização ----------
-  function renderFiltros() {
-    const contagem = new Map();
-    for (const t of turmas) {
-      const c = simplificarCurso(t.curso);
-      contagem.set(c, (contagem.get(c) || 0) + 1);
-    }
-    const el = $('filtros');
-    el.hidden = contagem.size < 2;
-    el.innerHTML = `<span class="rotulo-filtro">Curso</span>`
-      + `<button class="chip ${!filtro.curso ? 'ativo' : ''}" data-curso="">Todos <span class="n">${turmas.length}</span></button>`
-      + [...contagem].map(([c, n]) => `<button class="chip ${filtro.curso === c ? 'ativo' : ''}" data-curso="${escapeHtml(c)}">${escapeHtml(c)} <span class="n">${n}</span></button>`).join('');
-  }
-
   function celulaTurma(t) {
-    return `<div class="turma-cel"><span class="codigo">${escapeHtml(t.codigo)}</span>${seloCurso(t.curso)}</div>`;
+    const alunos = encontrados.get(String(t.codigo));
+    const achados = alunos
+      ? `<div class="alunos-encontrados">${icone('turmas')}<span>${alunos.map((n) => destacarAluno(n, palavrasDaBusca())).join(', ')}</span></div>`
+      : '';
+    return `<div class="turma-cel">${icone('seta', 'seta-expandir')}<span class="codigo">${escapeHtml(t.codigo)}</span>${seloCurso(t.curso)}</div>${achados}`;
   }
 
   function renderLista() {
@@ -144,16 +158,18 @@ function criarPaginaDeTurmas(cfg) {
     if (!turmas.length) {
       corpo.innerHTML = `<tr><td colspan="${totalColunas}" class="vazia">${escapeHtml(cfg.vazio)}</td></tr>`;
     } else if (!lista.length) {
-      corpo.innerHTML = `<tr><td colspan="${totalColunas}" class="vazia">Nenhuma turma encontrada para o filtro.<br><button class="btn btn-fantasma" data-limpar-filtros>Limpar filtros</button></td></tr>`;
+      corpo.innerHTML = `<tr><td colspan="${totalColunas}" class="vazia">Nenhuma turma encontrada para a busca.<br><button class="btn btn-fantasma" data-limpar-busca>Limpar busca</button></td></tr>`;
     } else {
       corpo.innerHTML = lista.map((t) => {
         const cod = String(t.codigo);
         const sel = selecionadas.has(cod);
-        return `<tr class="clicavel ${sel ? 'selecionada' : ''} ${cfg.linhaClasse ? cfg.linhaClasse(t) : ''}" data-codigo="${escapeHtml(cod)}" title="Clique para ver a turma ${escapeHtml(cod)}">
+        const exp = aberta === cod;
+        return `<tr class="clicavel ${sel ? 'selecionada' : ''} ${exp ? 'expandida' : ''} ${cfg.linhaClasse ? cfg.linhaClasse(t) : ''}" data-codigo="${escapeHtml(cod)}" aria-expanded="${exp}" title="${exp ? 'Clique para recolher' : 'Clique para ver'} a turma ${escapeHtml(cod)}">
           <td class="col-check" title="Selecionar"><input type="checkbox" class="turma-check" value="${escapeHtml(cod)}" ${sel ? 'checked' : ''} aria-label="Selecionar turma ${escapeHtml(cod)}" /></td>
           <td>${celulaTurma(t)}</td>
           ${cfg.colunas.map((c) => `<td class="${c.classe || ''}">${c.html(t)}</td>`).join('')}
-        </tr>`;
+          <td class="col-acao"><button class="btn btn-fantasma btn-icone" data-baixar title="Baixar ${escapeHtml(cfg.baixar.formato)} da turma ${escapeHtml(cod)} (dados já salvos, sem atualizar)" aria-label="Baixar ${escapeHtml(cfg.baixar.formato)} da turma ${escapeHtml(cod)}">${icone('baixar')}</button></td>
+        </tr>${exp ? linhaDetalhe(cod) : ''}`;
       }).join('');
     }
     renderSelecao(lista);
@@ -165,12 +181,15 @@ function criarPaginaDeTurmas(cfg) {
     marcarTodas.checked = lista.length > 0 && visiveisSel === lista.length;
     marcarTodas.indeterminate = visiveisSel > 0 && visiveisSel < lista.length;
     $('selecaoInfo').classList.toggle('visivel', nSel > 0);
+    $('rodapeLista').classList.toggle('com-selecao', nSel > 0);
     const ocultas = nSel - visiveisSel;
     $('selecaoTexto').textContent = `${plural(nSel, 'turma selecionada', 'turmas selecionadas')}${ocultas > 0 ? ` (${ocultas} fora do filtro atual)` : ''}`;
-    $('contVer').textContent = `(${lista.length})`;
     $('contBaixar').textContent = `(${lista.length})`;
-    $('rodapeLista').textContent = turmas.length
-      ? (filtroAtivo() ? `Mostrando ${lista.length} de ${plural(turmas.length, 'turma', 'turmas')}` : plural(turmas.length, 'turma', 'turmas'))
+    const nAlunos = [...encontrados.values()].reduce((s, a) => s + a.length, 0);
+    $('rodapeTexto').textContent = turmas.length
+      ? (filtroAtivo()
+        ? `Mostrando ${lista.length} de ${plural(turmas.length, 'turma', 'turmas')}${nAlunos ? ` · ${plural(nAlunos, 'aluno encontrado', 'alunos encontrados')}` : ''}`
+        : plural(turmas.length, 'turma', 'turmas'))
       : '';
   }
 
@@ -204,48 +223,64 @@ function criarPaginaDeTurmas(cfg) {
     const dados = await cfg.carregar();
     turmas = dados.turmas;
     lastSync = dados.lastSync;
+    detalhes.clear();
     const existentes = new Set(turmas.map((t) => String(t.codigo)));
     for (const c of [...selecionadas]) if (!existentes.has(c)) selecionadas.delete(c);
-    if (filtro.curso && !turmas.some((t) => simplificarCurso(t.curso) === filtro.curso)) filtro.curso = null;
     renderUltimaAtualizacao();
     renderKpis();
     renderAvisos();
-    renderFiltros();
     renderLista();
     return dados.syncInProgress;
   }
 
-  // ---------- ver ----------
-  async function ver(codigos) {
-    const qtd = codigos ? codigos.length : (codigosTodas() || turmas.map((t) => t.codigo)).length;
-    const unica = codigos && codigos.length === 1 ? turmas.find((t) => String(t.codigo) === codigos[0]) : null;
-    painel.abrir(unica ? `Turma ${rotuloTurma(unica)}` : plural(qtd, 'turma', 'turmas'), cfg.ver.subtitulo || '');
+  // ---------- detalhe expandido na própria linha ----------
+  function linhaDetalhe(cod) {
+    const html = detalhes.get(cod) || `<div class="carregando">${icone('carregando', 'girando')} Carregando...</div>`;
+    return `<tr class="linha-detalhe" data-detalhe="${escapeHtml(cod)}"><td colspan="${totalColunas}"><div class="detalhe-envelope">${html}</div></td></tr>`;
+  }
+
+  function detalheHtml(itens) {
+    const blocos = itens.map((item) => {
+      const b = cfg.ver.bloco(item);
+      return `
+        <section class="cartao bloco-turma">
+          <div class="cabecalho">
+            <span class="suave">${escapeHtml(item.professor || '')}</span>
+            <div class="meta">${b.meta.map(([r, v]) => `<span>${escapeHtml(r)}: <b>${escapeHtml(v)}</b></span>`).join('')}</div>
+          </div>
+          <div class="bloco-conteudo">${b.conteudo}</div>
+        </section>`;
+    }).join('');
+    return (cfg.ver.topo || '') + (blocos || '<p class="suave">Turma não encontrada. Atualize a página.</p>');
+  }
+
+  // abre/fecha o detalhe de uma turma, mantendo a linha clicada parada na tela
+  async function ver(cod) {
+    const linhaAntes = corpo.querySelector(`tr[data-codigo="${CSS.escape(cod)}"]`);
+    const topoAntes = linhaAntes ? linhaAntes.getBoundingClientRect().top : null;
+    aberta = aberta === cod ? null : cod;
+    renderLista();
+    const linhaDepois = corpo.querySelector(`tr[data-codigo="${CSS.escape(cod)}"]`);
+    if (linhaDepois && topoAntes !== null) window.scrollBy(0, linhaDepois.getBoundingClientRect().top - topoAntes);
+    if (aberta !== cod || detalhes.has(cod)) return;
     try {
-      const itens = await cfg.ver.carregar(codigos || codigosTodas());
-      const blocos = itens.map((item) => {
-        const b = cfg.ver.bloco(item);
-        return `
-          <section class="cartao bloco-turma">
-            <div class="cabecalho">
-              <h3>${escapeHtml(item.codigo)}</h3>${seloCurso(item.curso)}
-              <span class="suave">${escapeHtml(item.professor || '')}</span>
-              <div class="meta">${b.meta.map(([r, v]) => `<span>${escapeHtml(r)}: <b>${escapeHtml(v)}</b></span>`).join('')}</div>
-            </div>
-            ${b.conteudo}
-          </section>`;
-      }).join('');
-      painel.conteudo((cfg.ver.topo || '') + (blocos || '<p class="suave">Nenhuma turma.</p>'));
+      const html = detalheHtml(await cfg.ver.carregar([cod]));
+      detalhes.set(cod, html);
     } catch (err) {
-      painel.fechar();
+      if (aberta === cod) aberta = null;
       notificar.erro(err, cfg.ver.codigoErro || 'EF-503');
       console.error(err);
     }
+    const celula = corpo.querySelector(`tr[data-detalhe="${CSS.escape(cod)}"] .detalhe-envelope`);
+    if (celula && detalhes.has(cod)) celula.innerHTML = detalhes.get(cod);
+    else if (celula) renderLista();
   }
 
   // ---------- baixar ----------
   function baixar(codigos) {
     const qtd = codigos ? codigos.length : turmas.length;
-    notificar.info(`Gerando ${cfg.baixar.formato} de ${plural(qtd, 'turma', 'turmas')}...`, 'O download começa em instantes.');
+    const alvo = qtd === 1 && codigos ? `da turma ${codigos[0]}` : `de ${plural(qtd, 'turma', 'turmas')}`;
+    notificar.info(`Gerando ${cfg.baixar.formato} ${alvo}...`, 'O download começa em instantes.');
     window.location.href = cfg.baixar.url(codigos);
   }
 
@@ -294,8 +329,6 @@ function criarPaginaDeTurmas(cfg) {
     const c = exigirSelecao();
     if (c) sincronizar(c);
   }));
-  $('verSelecionadasBtn').addEventListener('click', () => { const c = exigirSelecao(); if (c) ver(c); });
-  $('verTodasBtn').addEventListener('click', () => ver(null));
   $('baixarSelecionadasBtn').addEventListener('click', () => { const c = exigirSelecao(); if (c) baixar(c); });
   $('baixarTodasBtn').addEventListener('click', () => baixar(codigosTodas()));
 
@@ -305,13 +338,6 @@ function criarPaginaDeTurmas(cfg) {
     renderLista();
   });
   $('limparBusca').addEventListener('click', () => { busca.value = ''; filtro.texto = ''; $('limparBusca').hidden = true; renderLista(); busca.focus(); });
-  $('filtros').addEventListener('click', (e) => {
-    const chip = e.target.closest('.chip');
-    if (!chip) return;
-    filtro.curso = chip.dataset.curso || null;
-    renderFiltros();
-    renderLista();
-  });
   $('limparSelecao').addEventListener('click', () => { selecionadas.clear(); renderLista(); });
 
   marcarTodas.addEventListener('change', () => {
@@ -322,14 +348,16 @@ function criarPaginaDeTurmas(cfg) {
   });
 
   corpo.addEventListener('click', (e) => {
-    if (e.target.closest('[data-limpar-filtros]')) {
-      filtro.texto = ''; filtro.curso = null; busca.value = ''; $('limparBusca').hidden = true;
-      renderFiltros(); renderLista();
+    if (e.target.closest('[data-limpar-busca]')) {
+      filtro.texto = ''; busca.value = ''; $('limparBusca').hidden = true;
+      renderLista();
       return;
     }
     const linha = e.target.closest('tr[data-codigo]');
     if (!linha) return;
     const cod = linha.dataset.codigo;
+    // botão de baixar da linha: baixa só esta turma com os dados salvos (não sincroniza)
+    if (e.target.closest('[data-baixar]')) { baixar([cod]); return; }
     // caixa de seleção (e a célula em volta dela) seleciona; qualquer outro ponto da linha abre a turma
     if (e.target.closest('td.col-check')) {
       const marcado = e.target.matches('input.turma-check') ? e.target.checked : !selecionadas.has(cod);
@@ -339,7 +367,7 @@ function criarPaginaDeTurmas(cfg) {
       renderSelecao();
       return;
     }
-    ver([cod]);
+    ver(cod);
   });
 
   // ---------- inicialização ----------

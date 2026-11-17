@@ -1,5 +1,5 @@
-// Base comum de todas as páginas: estrutura (menu lateral), ícones, notificações,
-// painel lateral "Ver" e funções de formatação.
+// Base comum de todas as páginas: estrutura (menu lateral), ícones, notificações
+// e funções de formatação.
 // Ordem de carga: erros.js > progresso.js > comum.js > pagina.js > <página>.js
 
 // ---------- menu (adicionar uma página = adicionar uma linha aqui) ----------
@@ -25,6 +25,7 @@ const ICONES = {
   erro: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
   banco: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>',
   carregando: '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
+  seta: '<path d="m9 18 6-6-6-6"/>',
   arquivo: '<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/>',
 };
 
@@ -117,15 +118,7 @@ function montarEstrutura(paginaAtiva) {
       </aside>
       <div class="conteudo"><main class="pagina" id="pagina"></main></div>
     </div>
-    <div class="notificacoes" id="notificacoes" aria-live="polite"></div>
-    <div class="painel-fundo" id="painelFundo"></div>
-    <aside class="painel" id="painel" role="dialog" aria-modal="true" aria-labelledby="painelTitulo" aria-hidden="true">
-      <div class="painel-topo">
-        <div><h2 id="painelTitulo"></h2><p id="painelSub"></p></div>
-        <button class="btn btn-fantasma btn-icone" id="painelFechar" title="Fechar (Esc)">${icone('fechar')}</button>
-      </div>
-      <div class="painel-corpo" id="painelCorpo"></div>
-    </aside>`;
+    <div class="notificacoes" id="notificacoes" aria-live="polite"></div>`;
 
   const titulo = PAGINAS.find((p) => p.id === paginaAtiva);
   if (titulo) document.title = `${titulo.titulo} — EnglishFacility`;
@@ -162,35 +155,5 @@ function criarNotificacoes() {
       const detalhe = [e.detalhe, e.dica].filter(Boolean).map(escapeHtml).join(' · ');
       return mostrar('erro', `<span class="codigo-erro">${escapeHtml(e.codigo)}</span>${escapeHtml(e.mensagem)}`, detalhe);
     },
-  };
-}
-
-// ---------- painel lateral ("Ver") ----------
-function criarPainel() {
-  const painel = document.getElementById('painel');
-  const fundo = document.getElementById('painelFundo');
-  const titulo = document.getElementById('painelTitulo');
-  const sub = document.getElementById('painelSub');
-  const corpo = document.getElementById('painelCorpo');
-
-  function fechar() {
-    painel.classList.remove('aberto'); fundo.classList.remove('aberto');
-    painel.setAttribute('aria-hidden', 'true');
-  }
-  document.getElementById('painelFechar').addEventListener('click', fechar);
-  fundo.addEventListener('click', fechar);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') fechar(); });
-
-  return {
-    abrir(tituloTexto, subTexto) {
-      titulo.textContent = tituloTexto; sub.textContent = subTexto || '';
-      corpo.innerHTML = `<div class="carregando">${icone('carregando', 'girando')} Carregando...</div>`;
-      painel.classList.add('aberto'); fundo.classList.add('aberto');
-      painel.setAttribute('aria-hidden', 'false');
-      corpo.scrollTop = 0;
-    },
-    conteudo(html) { corpo.innerHTML = html; },
-    subtitulo(texto) { sub.textContent = texto; },
-    fechar,
   };
 }

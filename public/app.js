@@ -4,7 +4,6 @@
 criarPaginaDeTurmas({
   id: 'turmas',
   titulo: 'Relatório de Turmas',
-  descricao: 'Alunos ativos de cada turma, com data de nascimento. Gere o PDF de uma, de várias ou de todas as turmas.',
   vazio: 'Nenhuma turma salva. Clique em "Atualizar todas" para buscar do Athus.',
 
   async carregar() {
@@ -17,7 +16,6 @@ criarPaginaDeTurmas({
 
   colunas: [
     { titulo: 'Professor', html: (t) => escapeHtml(t.professor) },
-    { titulo: 'Sala', html: (t) => escapeHtml(t.sala) },
     { titulo: 'Alunos', classe: 'col-num num', html: (t) => (t.alunos.length ? t.alunos.length : '<span class="suave">0</span>') },
   ],
 
@@ -42,7 +40,7 @@ criarPaginaDeTurmas({
     subtitulo: 'Alunos ativos e data de nascimento',
     carregar: (codigos) => fetchApi(codigosNaUrl('/api/turmas-com-alunos', codigos), undefined, 'EF-503'),
     bloco: (t) => ({
-      meta: [['Sala', t.sala], ['Alunos', t.alunos.length]],
+      meta: [['Alunos', t.alunos.length]],
       conteudo: tabelaNumeradaHtml(
         [{ titulo: 'Aluno' }, { titulo: 'Data de nascimento', classe: 'col-data' }],
         t.alunos.map((a) => [a.aluno, a.dataNascimento || '-']),
