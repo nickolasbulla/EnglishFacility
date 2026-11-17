@@ -6,7 +6,9 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(express.json());
-app.use(express.static('public'));
+// página inicial = Chamada (primeira do menu); /index.html antigo continua levando para Turmas
+app.get('/index.html', (req, res) => res.redirect(301, '/turmas.html'));
+app.use(express.static('public', { index: 'chamada.html' }));
 app.use('/api', routes);
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));

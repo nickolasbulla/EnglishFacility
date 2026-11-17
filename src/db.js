@@ -104,12 +104,20 @@ const atualizarTurmaEAlunos = db.transaction((turma, alunos) => {
   for (const a of alunos) insert.run(turma.codigo, a.aluno, a.dataNascimento);
 });
 
+// ordem padrao de TODAS as listas do sistema (feita so aqui, no ponto unico de leitura):
+// - turmas: pelo curso como aparece na tela ("Light ( um ano)" junto com "Light"), depois pelo codigo
+// - alunos: alfabetica em portugues (ignora acento e maiuscula)
+const ordemTexto = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true });
+const cursoExibido = (curso) => String(curso ?? '').replace(/\(\s*um ano\s*\)/i, '').trim();
+
 function getTurmas() {
-  return db.prepare('SELECT * FROM turmas ORDER BY curso, codigo').all();
+  return db.prepare('SELECT * FROM turmas').all().sort((a, b) =>
+    ordemTexto.compare(cursoExibido(a.curso), cursoExibido(b.curso)) || ordemTexto.compare(String(a.codigo), String(b.codigo)));
 }
 
 function getAlunosByTurma(codigo) {
-  return db.prepare('SELECT aluno, data_nascimento AS dataNascimento FROM turma_alunos WHERE turma_codigo = ?').all(codigo);
+  return db.prepare('SELECT aluno, data_nascimento AS dataNascimento FROM turma_alunos WHERE turma_codigo = ?').all(codigo)
+    .sort((a, b) => ordemTexto.compare(a.aluno, b.aluno));
 }
 
 function getTurmaByCodigo(codigo) {
@@ -187,7 +195,7 @@ function getTurmaLicoesGrid(codigo) {
   const registros = db.prepare('SELECT licao, aluno, percentual FROM turma_licoes WHERE turma_codigo = ?').all(codigo);
 
   // colunas = todos os alunos ativos da turma (mesmo os que ainda nao fizeram nenhuma licao)
-  const alunos = getAlunosByTurma(codigo).map((a) => a.aluno).sort();
+  const alunos = getAlunosByTurma(codigo).map((a) => a.aluno);
   const alunosAtivos = new Set(alunos);
 
   // linhas = todas as licoes do livro da turma (1A ate a ultima licao do livro), nao so as que tem dados

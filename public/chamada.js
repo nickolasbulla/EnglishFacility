@@ -12,10 +12,6 @@ function primeiroNomeProfessor(professor) {
   return nome.split(/\s+/)[0];
 }
 
-function alunosEmOrdem(alunos) {
-  return alunos.map((a) => a.aluno).sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
-}
-
 criarPaginaDeTurmas({
   id: 'chamada',
   titulo: 'Relatório de Chamada',
@@ -74,7 +70,7 @@ criarPaginaDeTurmas({
         ['Book', t.livro || '–'],
         ['Ficha', ehKids(t) ? 'Kids' : 'Regular'],
       ],
-      conteudo: tabelaNumeradaHtml([{ titulo: 'Aluno (ordem da planilha)' }], alunosEmOrdem(t.alunos).map((n) => [n]), 'Nenhum aluno ativo nesta turma.'),
+      conteudo: tabelaNumeradaHtml([{ titulo: 'Aluno (ordem da planilha)' }], t.alunos.map((a) => [a.aluno]), 'Nenhum aluno ativo nesta turma.'),
     }),
   },
 

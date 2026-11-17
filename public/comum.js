@@ -5,7 +5,7 @@
 // ---------- menu (adicionar uma página = adicionar uma linha aqui) ----------
 const PAGINAS = [
   { id: 'chamada', href: 'chamada.html', titulo: 'Chamada', sub: 'Planilhas de presença', icone: 'chamada' },
-  { id: 'turmas', href: 'index.html', titulo: 'Turmas', sub: 'Alunos e nascimento', icone: 'turmas' },
+  { id: 'turmas', href: 'turmas.html', titulo: 'Turmas', sub: 'Alunos e nascimento', icone: 'turmas' },
   { id: 'tarefas', href: 'tarefas.html', titulo: 'Tarefas', sub: 'Homework por lição', icone: 'tarefas' },
 ];
 
