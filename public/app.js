@@ -22,8 +22,9 @@ criarPaginaDeTurmas({
   kpis(turmas) {
     const alunos = turmas.flatMap((t) => t.alunos);
     const vazias = turmas.filter((t) => !t.alunos.length).length;
+    const kids = turmas.filter((t) => /^kids$/i.test(String(t.curso || '').trim())).length;
     return [
-      { rotulo: 'Turmas ativas', valor: turmas.length },
+      { rotulo: 'Turmas ativas', valor: turmas.length, detalhe: `${turmas.length - kids} regulares · ${kids} Kids` },
       { rotulo: 'Alunos ativos', valor: alunos.length, detalhe: turmas.length ? `média de ${(alunos.length / turmas.length).toFixed(1).replace('.', ',')} por turma` : '' },
       { rotulo: 'Turmas sem alunos', valor: vazias, tom: vazias ? 'alerta' : '', detalhe: 'nenhum aluno ativo' },
     ];
@@ -40,7 +41,7 @@ criarPaginaDeTurmas({
     subtitulo: 'Alunos ativos e data de nascimento',
     carregar: (codigos) => fetchApi(codigosNaUrl('/api/turmas-com-alunos', codigos), undefined, 'EF-503'),
     bloco: (t) => ({
-      meta: [['Alunos', t.alunos.length]],
+      meta: [], // professor e nº de alunos já estão na própria linha
       conteudo: tabelaNumeradaHtml(
         [{ titulo: 'Aluno' }, { titulo: 'Data de nascimento', classe: 'col-data' }],
         t.alunos.map((a) => [a.aluno, a.dataNascimento || '-']),
@@ -49,5 +50,7 @@ criarPaginaDeTurmas({
     }),
   },
 
+  mudarLivro: true,
+  mudarProfessor: true,
   baixar: { formato: 'PDF', url: (codigos) => codigosNaUrl('/api/turmas-com-alunos/pdf', codigos) },
 });

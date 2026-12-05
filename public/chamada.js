@@ -6,10 +6,10 @@
 const ehKids = (t) => /^kids$/i.test(String(t.curso || '').trim());
 const linhasDoModelo = (t) => (ehKids(t) ? 12 : 13);
 
-function primeiroNomeProfessor(professor) {
-  const nome = String(professor || '').trim();
-  if (!nome || /^sem professor$/i.test(nome)) return '';
-  return nome.split(/\s+/)[0];
+// caixa "Nome no arquivo" de um aluno no detalhe da turma (marcada = é quem dá nome ao arquivo)
+function caixaAlunoArquivo(t, aluno) {
+  return `<input type="checkbox" data-aluno-arquivo="${escapeHtml(aluno)}" data-turma="${escapeHtml(t.codigo)}"
+    ${aluno === t.alunoArquivo ? 'checked' : ''} aria-label="Usar ${escapeHtml(aluno)} no nome do arquivo" title="Usar no nome do arquivo">`;
 }
 
 criarPaginaDeTurmas({
@@ -28,20 +28,8 @@ criarPaginaDeTurmas({
   colunas: [
     { titulo: 'Professor', html: (t) => escapeHtml(t.professor) },
     { titulo: 'Livro', html: (t) => (t.livro ? escapeHtml(t.livro) : '<span class="selo selo-aviso">sem livro</span>') },
-    { titulo: 'Ficha', html: (t) => (ehKids(t) ? 'Kids' : 'Regular') },
     { titulo: 'Alunos', classe: 'col-num num', html: (t) => (t.alunos.length ? t.alunos.length : '<span class="suave">0</span>') },
   ],
-
-  kpis(turmas) {
-    const semLivro = turmas.filter((t) => !t.livro).length;
-    const prontas = turmas.length - turmas.filter((t) => !t.livro || t.alunos.length > linhasDoModelo(t)).length;
-    const kids = turmas.filter(ehKids).length;
-    return [
-      { rotulo: 'Turmas', valor: turmas.length, detalhe: `${turmas.length - kids} regulares · ${kids} Kids` },
-      { rotulo: 'Prontas para gerar', valor: prontas, tom: 'sucesso', detalhe: 'com livro e alunos dentro das linhas do modelo' },
-      { rotulo: 'Sem livro', valor: semLivro, tom: semLivro ? 'alerta' : '', detalhe: 'atualize as turmas' },
-    ];
-  },
 
   avisos(turmas) {
     const avisos = [];
@@ -63,15 +51,34 @@ criarPaginaDeTurmas({
     subtitulo: 'Prévia do que vai na planilha',
     carregar: (codigos) => fetchApi(codigosNaUrl('/api/turmas-com-alunos', codigos), undefined, 'EF-503'),
     bloco: (t) => ({
-      meta: [
-        ['Teacher', primeiroNomeProfessor(t.professor) || '–'],
-        ['Group', t.codigo],
-        ['Book', t.livro || '–'],
-        ['Ficha', ehKids(t) ? 'Kids' : 'Regular'],
-      ],
-      conteudo: tabelaNumeradaHtml([{ titulo: 'Aluno (ordem da planilha)' }], t.alunos.map((a) => [a.aluno]), 'Nenhum aluno ativo nesta turma.'),
+      // professor e livro já estão nas barras de troca, e turma/ficha na própria linha
+      meta: [],
+      conteudo: tabelaNumeradaHtml(
+        [{ titulo: 'Aluno (ordem da planilha)' }, { titulo: 'Nome no arquivo', classe: 'col-nome-arquivo', html: true }],
+        t.alunos.map((a) => [a.aluno, caixaAlunoArquivo(t, a.aluno)]),
+        'Nenhum aluno ativo nesta turma.',
+      ),
     }),
+    // marcar um aluno: ele passa a dar nome ao arquivo ("324846 - Fulano.xlsx"). Sempre há um
+    // marcado (o padrão é o primeiro em ordem alfabética), então desmarcar não faz nada
+    async aoMudar(e, { recarregar, notificar }) {
+      const caixa = e.target.closest('input[data-aluno-arquivo]');
+      if (!caixa) return;
+      if (!caixa.checked) { caixa.checked = true; return; }
+      caixa.closest('table').querySelectorAll('input[data-aluno-arquivo]').forEach((c) => { c.checked = c === caixa; });
+      try {
+        await fetchApi(`/api/turmas/${encodeURIComponent(caixa.dataset.turma)}/aluno-arquivo`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ aluno: caixa.dataset.alunoArquivo }),
+        }, 'EF-509');
+      } catch (err) {
+        notificar.erro(err, 'EF-509');
+        console.error(err);
+      }
+      await recarregar(); // atualiza o nome do arquivo mostrado (e desfaz a marcação se falhou)
+    },
   },
 
+  mudarLivro: true,
+  mudarProfessor: true,
   baixar: { formato: 'XLSX', url: (codigos) => codigosNaUrl('/api/chamada/xlsx', codigos) },
 });

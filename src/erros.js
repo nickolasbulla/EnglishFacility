@@ -8,6 +8,8 @@
 //   EF-3xx  sincronizacao de tarefas
 //   EF-4xx  consultas e geracao de PDF
 //   EF-5xx  tela (navegador) - definidos em public/erros.js
+//   EF-6xx  troca de livro (grava no Athus)
+//   EF-7xx  troca de professor (grava no Athus)
 //   EF-9xx  inesperados
 
 const ERROS = {
@@ -43,6 +45,23 @@ const ERROS = {
   'EF-404': { status: 500, mensagem: 'Falha ao gerar o PDF de tarefas.' },
   'EF-405': { status: 422, mensagem: 'A turma tem mais alunos do que as linhas do modelo de chamada (13 regular, 12 Kids).' },
   'EF-406': { status: 500, mensagem: 'Falha ao gerar o XLSX da chamada.' },
+  'EF-407': { status: 422, mensagem: 'O aluno escolhido para o nome do arquivo não está nessa turma.' },
+
+  'EF-601': { status: 422, mensagem: 'Livro não reconhecido (fora da lista do sistema ou inexistente no Athus).' },
+  'EF-602': { status: 502, mensagem: 'Falha ao trocar o livro no cadastro da turma no Athus. Nada foi gravado.' },
+  'EF-603': { status: 409, mensagem: 'A turma já está nesse livro.' },
+  'EF-604': { status: 502, mensagem: 'O Athus não gravou o livro novo no cadastro da turma. A aula não foi lançada.' },
+  'EF-605': { status: 502, mensagem: 'O livro foi trocado, mas falhou o lançamento da aula no Diário de aula.' },
+  'EF-606': { status: 502, mensagem: 'O livro foi trocado, mas o Diário de aula não carregou a turma corretamente. A aula não foi lançada.' },
+  'EF-607': { status: 502, mensagem: 'O livro foi trocado, mas o Athus não confirmou o lançamento da aula.' },
+  'EF-608': { status: 409, mensagem: 'Já existe uma troca de livro ou uma sincronização de turmas em andamento.' },
+
+  'EF-701': { status: 422, mensagem: 'Professor não encontrado na lista do Athus.' },
+  'EF-702': { status: 502, mensagem: 'Falha ao trocar o professor no cadastro da turma no Athus. Nada foi gravado.' },
+  'EF-703': { status: 409, mensagem: 'A turma já é desse professor.' },
+  'EF-704': { status: 502, mensagem: 'O Athus não gravou o professor novo no cadastro da turma.' },
+  'EF-705': { status: 502, mensagem: 'O professor foi salvo no Athus, mas não foi possível conferir.' },
+  'EF-706': { status: 409, mensagem: 'Já existe uma alteração no Athus ou uma sincronização de turmas em andamento.' },
 
   'EF-900': { status: 500, mensagem: 'Erro inesperado no servidor.' },
 };

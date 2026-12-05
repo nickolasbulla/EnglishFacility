@@ -57,10 +57,17 @@ function ordenarAlunos(alunos) {
   return [...alunos].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
 }
 
-// nome padrão do arquivo: "838680 - Karen.xlsx"
-function nomeArquivo(turma) {
-  const prof = primeiroNome(turma.professor);
-  return `${turma.codigo}${prof ? ` - ${prof}` : ''}.xlsx`;
+// aluno que dá nome ao arquivo: o escolhido na tela (turma.aluno_arquivo), se ainda estiver na
+// turma; senão o primeiro em ordem alfabética. alunos: [nomes]
+function alunoDoArquivo(turma, alunos) {
+  if (turma.aluno_arquivo && alunos.includes(turma.aluno_arquivo)) return turma.aluno_arquivo;
+  return ordenarAlunos(alunos)[0] || '';
+}
+
+// nome do arquivo: "838680 - Fulano de Tal.xlsx" (só o número se a turma não tem alunos)
+function nomeArquivo(turma, alunos) {
+  const aluno = alunoDoArquivo(turma, alunos).replace(/[\\/:*?"<>|]/g, '').trim();
+  return `${turma.codigo}${aluno ? ` - ${aluno}` : ''}.xlsx`;
 }
 
 // turma: { codigo, curso, professor, livro }, alunos: [nomes]. Retorna Buffer do xlsx.
@@ -107,7 +114,7 @@ async function gerarChamadaXlsx(turma, alunos) {
 async function gerarChamadasZip(itens) {
   const zip = new JSZip();
   for (const { turma, alunos } of itens) {
-    zip.file(nomeArquivo(turma), await gerarChamadaXlsx(turma, alunos));
+    zip.file(nomeArquivo(turma, alunos),await gerarChamadaXlsx(turma, alunos));
   }
   return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 }
@@ -118,5 +125,5 @@ function linhasDoModelo(turma) {
 }
 
 module.exports = {
-  gerarChamadaXlsx, gerarChamadasZip, nomeArquivo, primeiroNome, ordenarAlunos, linhasDoModelo,
+  gerarChamadaXlsx, gerarChamadasZip, nomeArquivo, alunoDoArquivo, primeiroNome, ordenarAlunos, linhasDoModelo,
 };

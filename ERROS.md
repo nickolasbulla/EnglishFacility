@@ -1,4 +1,4 @@
-# Códigos de erro — EnglishFacility
+# Códigos de erro — Turmatic
 
 Todo erro do sistema aparece com um código `EF-xxx`:
 
@@ -15,6 +15,8 @@ Procure o código abaixo para saber o que aconteceu e o que fazer.
 | EF-3xx | Sincronização de tarefas |
 | EF-4xx | Consultas e geração de PDF |
 | EF-5xx | Tela (navegador) |
+| EF-6xx | Troca de livro (grava no Athus) |
+| EF-7xx | Troca de professor (grava no Athus) |
 | EF-9xx | Inesperados |
 
 > **Erros de "falha ao ler/abrir ... no Athus"** (EF-202 a EF-205, EF-303, EF-304, EF-306) têm quase sempre uma destas duas causas:
@@ -79,6 +81,7 @@ Exceto EF-301, estes erros são **por turma**: a turma com erro é pulada (os da
 | **EF-404** | Falha ao gerar o PDF de tarefas. | Igual a EF-402. | Igual a EF-402. |
 | **EF-405** | A turma tem mais alunos do que as linhas do modelo de chamada (13 regular, 12 Kids). | A turma passou do limite de linhas do modelo (13 no regular, 12 no Kids). O detalhe mostra a turma, a quantidade e o modelo. | Avisar o responsável pelo sistema: o modelo de chamada precisa ganhar linhas. |
 | **EF-406** | Falha ao gerar o XLSX da chamada. | Erro ao preencher o modelo ou ao montar o .zip. | Tentar de novo. A linha `causa:` no console mostra o motivo. |
+| **EF-407** | O aluno escolhido para o nome do arquivo não está nessa turma. | O aluno saiu da turma numa sincronização e a tela estava com dados velhos. | Recarregar a página e escolher outro aluno. |
 
 Os erros de PDF e de XLSX aparecem como uma página de texto com o código (`"codigo": "EF-40x"`), porque o arquivo é aberto direto pelo navegador.
 
@@ -94,6 +97,37 @@ Estes erros acontecem na página aberta no navegador, não no servidor. Mais det
 | **EF-504** | Falha ao carregar a lista de turmas da página de tarefas. | Erro no servidor ao ler o banco local. | Igual a EF-502. |
 | **EF-505** | Falha ao carregar a grade de tarefas da turma. | Turma removida (ver EF-401) ou erro ao ler o banco local. | Recarregar a página. |
 | **EF-506** | Resposta inválida do servidor. | O servidor respondeu algo que não é o esperado (por exemplo, uma página de erro em vez de dados). | Reiniciar o servidor e recarregar a página. |
+| **EF-507** | Falha ao pedir a troca de livro ao servidor. | O servidor caiu ou não respondeu durante a troca. | **Conferir no Athus** se o livro e a aula foram gravados antes de tentar de novo. |
+| **EF-508** | Falha ao pedir a troca de professor ao servidor. | O servidor caiu ou não respondeu durante a troca. | **Conferir no Athus** (Cadastros > Turma) qual professor ficou gravado antes de tentar de novo. |
+| **EF-509** | Falha ao salvar o aluno que dá nome ao arquivo de chamada. | O servidor caiu ou não respondeu. | Recarregar a página e marcar de novo. |
+
+## EF-6xx — Troca de livro (botão "Mudar livro", no detalhe da turma)
+
+A troca faz dois passos no Athus: **(1)** troca o livro em Cadastros > Turma e salva; **(2)** em Pedagógico e Retenção > Diário de aula, carrega a turma, adiciona a lição 1A com a data de hoje (todos os alunos presentes) e salva. Cada passo é conferido relendo o Athus. **Atenção ao código:** EF-601 a EF-604 = nada da aula foi lançado; EF-605 a EF-607 = **o livro já foi trocado**, só falta lançar a aula.
+
+| Código | Mensagem | Causa provável | O que fazer |
+|---|---|---|---|
+| **EF-601** | Livro não reconhecido (fora da lista do sistema ou inexistente no Athus). | O livro escolhido não aparece nas sugestões do campo Livro do Athus (renomeado ou removido). | Conferir o nome do livro em Cadastros > Turma no Athus. Se mudou, ajustar a lista em `src/mudarLivro.js`. |
+| **EF-602** | Falha ao trocar o livro no cadastro da turma no Athus. Nada foi gravado. | Athus lento, ou a tela de turma mudou. | Tentar de novo. Se repetir, ver a linha `causa:` no console. |
+| **EF-603** | A turma já está nesse livro. | A turma já tinha sido trocada (talvez direto no Athus) e os dados da tela estavam velhos. | Clicar em "Atualizar todas". Se ainda faltar a aula, lançar pelo Athus. |
+| **EF-604** | O Athus não gravou o livro novo no cadastro da turma. A aula não foi lançada. | O Athus recusou o salvamento (o detalhe traz a mensagem do Athus, se houver). | Abrir a turma no Athus e salvar por lá para ver o motivo. |
+| **EF-605** | O livro foi trocado, mas falhou o lançamento da aula no Diário de aula. | Athus lento, ou a tela do Diário mudou. | **Não** trocar o livro de novo: lançar a aula 1A manualmente no Diário de aula. |
+| **EF-606** | O livro foi trocado, mas o Diário de aula não carregou a turma corretamente. A aula não foi lançada. | A turma não aparece na lista do Diário, ou o Diário trouxe o livro antigo. | Lançar a aula 1A manualmente no Diário de aula e conferir o livro. |
+| **EF-607** | O livro foi trocado, mas o Athus não confirmou o lançamento da aula. | Depois de salvar, o lançamento não apareceu na consulta do dia (o detalhe traz a mensagem do Athus, se houver). | Conferir no Diário de aula > Carregar lançamentos (data de hoje). Se não estiver, lançar manualmente. |
+| **EF-608** | Já existe uma troca de livro ou uma sincronização de turmas em andamento. | Outra troca, ou o "Atualizar todas", ainda não terminou. | Esperar terminar e tentar de novo. |
+
+## EF-7xx — Troca de professor (botão "Mudar professor", no detalhe da turma)
+
+A troca abre a turma em Cadastros > Turma no Athus, escolhe o professor novo no campo "Professor", salva e confere relendo o cadastro. A lista de professores da tela vem do próprio Athus (lida no "Atualizar todas" e a cada troca).
+
+| Código | Mensagem | Causa provável | O que fazer |
+|---|---|---|---|
+| **EF-701** | Professor não encontrado na lista do Athus. | O professor foi removido ou renomeado no Athus depois da última sincronização. | Clicar em "Atualizar todas" para recarregar a lista e escolher de novo. |
+| **EF-702** | Falha ao trocar o professor no cadastro da turma no Athus. Nada foi gravado. | Athus lento, ou a tela de turma mudou. | Tentar de novo. Se repetir, ver a linha `causa:` no console. |
+| **EF-703** | A turma já é desse professor. | A troca já tinha sido feita (talvez direto no Athus) e os dados da tela estavam velhos. | Clicar em "Atualizar todas". |
+| **EF-704** | O Athus não gravou o professor novo no cadastro da turma. | O Athus recusou o salvamento, por exemplo por conflito de horário do professor (o detalhe traz a mensagem do Athus, se houver). | Abrir a turma no Athus e salvar por lá para ver o motivo. |
+| **EF-705** | O professor foi salvo no Athus, mas não foi possível conferir. | O Athus ficou lento ao reabrir a turma depois de salvar. | Conferir a turma em Cadastros > Turma no Athus e clicar em "Atualizar todas". |
+| **EF-706** | Já existe uma alteração no Athus ou uma sincronização de turmas em andamento. | Outra troca (de livro ou professor), ou o "Atualizar todas", ainda não terminou. | Esperar terminar e tentar de novo. |
 
 ## EF-9xx — Inesperados
 

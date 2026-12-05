@@ -1,7 +1,7 @@
 const { withLoggedInPage } = require('./erpClient');
-const { gotoTurmaPage, listTurmas, abrirCadastroDaTurma, lerAlunosDaPagina, lerLivroDaPagina } = require('./turmas');
+const { gotoTurmaPage, listTurmas, abrirCadastroDaTurma, lerAlunosDaPagina, lerLivroDaPagina, lerProfessorDaPagina } = require('./turmas');
 const { gotoAlunoPage, getDataNascimento } = require('./alunoDetails');
-const { replaceTurmasData, getDatasNascimentoConhecidas } = require('./db');
+const { replaceTurmasData, getDatasNascimentoConhecidas, salvarProfessores } = require('./db');
 const { etapa } = require('./erros');
 
 // onProgress({ etapa, concluidas, total, atual }) e' chamado ao longo da sincronizacao;
@@ -18,6 +18,10 @@ async function syncTurmas(onProgress = () => {}) {
       // no cadastro da turma: dados atuais da linha, alunos ativos e livro (mesma tela, sem custo extra)
       const lida = await etapa('EF-203', `turma ${turma.codigo}`, async () => {
         const dados = await abrirCadastroDaTurma(page, turma.codigo);
+        if (i === 0) { // lista de professores do Athus (para "Mudar professor"); é a mesma em toda turma
+          const campo = await lerProfessorDaPagina(page).catch(() => null);
+          if (campo) salvarProfessores(campo.opcoes.map((p) => p.trim()));
+        }
         return { ...dados, alunos: await lerAlunosDaPagina(page), livro: await lerLivroDaPagina(page) };
       });
       turmasBrutas.push(lida);

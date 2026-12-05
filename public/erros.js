@@ -7,6 +7,9 @@ const ERROS_TELA = {
   'EF-504': 'Falha ao carregar a lista de turmas da página de tarefas.',
   'EF-505': 'Falha ao carregar a grade de tarefas da turma.',
   'EF-506': 'Resposta inválida do servidor.',
+  'EF-507': 'Falha ao pedir a troca de livro ao servidor.',
+  'EF-508': 'Falha ao pedir a troca de professor ao servidor.',
+  'EF-509': 'Falha ao salvar o aluno que dá nome ao arquivo de chamada.',
 };
 
 class ErroTela extends Error {

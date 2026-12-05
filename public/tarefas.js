@@ -58,18 +58,6 @@ criarPaginaDeTurmas({
   ],
   linhaClasse: (t) => (t.suportado === false ? 'inativa' : ''),
 
-  kpis(turmas) {
-    const suportadas = turmas.filter((t) => t.suportado === true).length;
-    const semSuporte = turmas.filter((t) => t.suportado === false).length;
-    const desatualizadas = turmas.filter((t) => frescor(t.lastSync) === 'velho').length;
-    return [
-      { rotulo: 'Turmas', valor: turmas.length, detalhe: 'exceto Kids' },
-      { rotulo: 'Com homework', valor: suportadas, tom: 'sucesso', detalhe: 'livro com relatório no Athus' },
-      { rotulo: 'Sem suporte', valor: semSuporte, detalhe: 'livro sem relatório de homework' },
-      { rotulo: 'Desatualizadas', valor: desatualizadas, tom: desatualizadas ? 'alerta' : '', detalhe: 'há mais de 7 dias ou nunca' },
-    ];
-  },
-
   sync: {
     statusUrl: '/api/tarefas/sync/status',
     botoes: [

@@ -1,5 +1,5 @@
 /* =========================================================================
-   EnglishFacility — estilo único de todas as páginas.
+   Turmatic — estilo único de todas as páginas.
    Regras do padrão:
    - Nenhuma página define estilos próprios (<style>); tudo fica aqui.
    - Toda página é montada por public/pagina.js (criarPaginaDeTurmas) sobre a
@@ -81,8 +81,6 @@ svg.icone { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: n
   background: linear-gradient(135deg, #3b7be0, #2257a8); color: #fff; font-weight: 700; font-size: 15px;
 }
 .lateral .marca strong { display: block; font-size: 15px; letter-spacing: 0.01em; }
-.lateral .marca small { display: block; font-size: 11px; color: #8fa3c4; }
-.lateral .secao { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #7f93b5; padding: 8px 10px 6px; }
 .lateral nav { display: flex; flex-direction: column; gap: 2px; }
 .lateral nav a {
   display: flex; align-items: center; gap: 11px; padding: 9px 10px; border-radius: var(--raio-p);
@@ -90,8 +88,6 @@ svg.icone { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: n
 }
 .lateral nav a:hover { background: var(--lateral-2); color: #fff; }
 .lateral nav a.ativo { background: #fff; color: var(--lateral); box-shadow: var(--sombra); }
-.lateral nav a small { display: block; font-size: 11px; font-weight: 400; opacity: 0.75; }
-.lateral .rodape { margin-top: auto; padding: 10px; font-size: 11px; color: #7f93b5; }
 
 .conteudo { flex: 1; margin-left: var(--largura-lateral); min-width: 0; }
 .pagina { max-width: var(--largura-max); margin: 0 auto; padding: 28px 32px 48px; display: flex; flex-direction: column; gap: 18px; }
@@ -121,7 +117,7 @@ svg.icone { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: n
 .ponto.velho { background: #d93a2b; box-shadow: 0 0 0 3px #f9d6d2; }
 
 /* indicadores */
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; }
+.kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; } /* 3 colunas fixas: caixas do mesmo tamanho em todas as páginas */
 .kpi { padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
 .kpi .rotulo { font-size: var(--t-pequeno); color: var(--texto-3); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
 .kpi .valor { font-size: 1.857rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
@@ -202,6 +198,7 @@ svg.icone { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: n
 .tabela .col-acao .btn { height: 30px; width: 30px; color: var(--texto-3); }
 .tabela .col-acao .btn:hover { color: var(--primaria-escura); background: rgba(34, 87, 168, 0.1); }
 .tabela .col-data { width: 190px; white-space: nowrap; }
+.tabela .col-nome-arquivo { width: 150px; text-align: center; }
 .tabela .suave { color: var(--texto-3); }
 .tabela tr.inativa td { color: var(--texto-3); }
 .tabela .vazia { text-align: center; color: var(--texto-3); height: 120px; }
@@ -259,6 +256,18 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--primaria
 .detalhe-envelope .tabela th { position: static; }
 
 .bloco-turma { overflow: hidden; }
+
+/* barra "Mudar livro" no detalhe da turma */
+.mudar-livro { padding: 10px 16px; border-bottom: 1px solid var(--borda); background: var(--superficie); }
+.mudar-livro-form, .mudar-livro-confirmar, .mudar-livro-andamento { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 34px; }
+.mudar-livro .icone { width: 16px; height: 16px; color: var(--texto-3); flex-shrink: 0; }
+.mudar-livro .rotulo { font-weight: 600; color: var(--texto-2); }
+.mudar-livro select { height: 34px; min-width: 200px; padding: 0 10px; border: 1px solid var(--borda-forte); border-radius: var(--raio-p); background: var(--superficie); color: var(--texto); font: inherit; }
+.mudar-livro-confirmar { background: var(--alerta-fundo); border: 1px solid var(--alerta-borda); border-radius: var(--raio-p); padding: 8px 12px; }
+.mudar-livro-confirmar .icone { color: var(--alerta); }
+.mudar-livro-confirmar .texto { flex: 1 1 320px; }
+.mudar-livro-andamento { color: var(--texto-2); font-weight: 600; }
+.mudar-livro-andamento .suave { font-weight: 400; }
 .bloco-turma .cabecalho { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--borda); }
 .bloco-turma h3 { margin: 0; font-size: var(--t-medio); }
 .bloco-turma .meta { margin-left: auto; color: var(--texto-2); font-size: var(--t-pequeno); display: flex; gap: 14px; flex-wrap: wrap; justify-content: flex-end; }
@@ -307,7 +316,6 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--primaria
 @media (max-width: 960px) {
   .lateral { position: sticky; top: 0; width: auto; flex-direction: row; align-items: center; padding: 10px 14px; gap: 10px; }
   .lateral .marca { padding: 0 8px 0 0; }
-  .lateral .marca small, .lateral .secao, .lateral .rodape, .lateral nav a small { display: none; }
   .lateral nav { flex-direction: row; overflow-x: auto; scrollbar-width: none; }
   .lateral nav a { padding: 8px 10px; white-space: nowrap; }
   .app { flex-direction: column; }

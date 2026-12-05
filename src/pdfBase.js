@@ -91,7 +91,7 @@ async function gerarPdf(html, { paisagem = false } = {}) {
       margin: { top: '12mm', bottom: '12mm', left: '12mm', right: '12mm' },
       displayHeaderFooter: true,
       headerTemplate: '<span></span>',
-      footerTemplate: '<div style="width:100%;font-family:Arial;font-size:8px;color:#59636e;text-align:center;">EnglishFacility · Página <span class="pageNumber"></span> de <span class="totalPages"></span></div>',
+      footerTemplate: '<div style="width:100%;font-family:Arial;font-size:8px;color:#59636e;text-align:center;">Turmatic · Página <span class="pageNumber"></span> de <span class="totalPages"></span></div>',
     });
   } finally {
     await browser.close();

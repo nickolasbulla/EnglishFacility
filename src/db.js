@@ -49,6 +49,12 @@ if (!db.prepare('PRAGMA table_info(turmas)').all().some((c) => c.name === 'livro
   db.exec('ALTER TABLE turmas ADD COLUMN livro TEXT');
 }
 
+// migracao: aluno escolhido na tela de Chamada para dar nome ao arquivo ("324846 - Fulano.xlsx").
+// Escolha do usuario, nao vem do Athus: o upsert da sincronizacao nao mexe nessa coluna
+if (!db.prepare('PRAGMA table_info(turmas)').all().some((c) => c.name === 'aluno_arquivo')) {
+  db.exec('ALTER TABLE turmas ADD COLUMN aluno_arquivo TEXT');
+}
+
 // substitui o conteudo de turmas/alunos por um snapshot novo, numa transacao.
 // turmas sao atualizadas no lugar (upsert) em vez de apagadas, pois turma_licoes tem FK para turmas;
 // turmas que sumiram do Athus sao removidas junto com os dados de tarefas delas
@@ -217,8 +223,47 @@ function getTurmaLicoesGrid(codigo) {
   return { licoes, alunos, grid };
 }
 
+// grava o livro novo depois de uma troca feita pelo sistema (o Athus já foi conferido)
+function atualizarLivroDaTurma(codigo, livro) {
+  db.prepare('UPDATE turmas SET livro = ? WHERE codigo = ?').run(livro, String(codigo));
+}
+
+// aluno que dá nome ao arquivo de chamada da turma (null = volta ao padrão)
+function salvarAlunoArquivo(codigo, aluno) {
+  db.prepare('UPDATE turmas SET aluno_arquivo = ? WHERE codigo = ?').run(aluno || null, String(codigo));
+}
+
+// grava o professor novo depois de uma troca feita pelo sistema (o Athus já foi conferido)
+function atualizarProfessorDaTurma(codigo, professor) {
+  db.prepare('UPDATE turmas SET professor = ? WHERE codigo = ?').run(professor, String(codigo));
+}
+
+// professores do Athus (opções do campo Professor do cadastro de turma), lidos na sincronização
+// de turmas e a cada troca de professor
+function salvarProfessores(lista) {
+  if (!lista || !lista.length) return;
+  db.prepare('INSERT INTO sync_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+    .run('professores', JSON.stringify(lista));
+}
+
+// lista para a tela: a salva do Athus + os professores das turmas (caso a lista ainda não tenha
+// sido lida), em ordem alfabética; "Sem professor" vai para o fim
+function getProfessores() {
+  const row = db.prepare('SELECT value FROM sync_meta WHERE key = ?').get('professores');
+  const doAthus = row ? JSON.parse(row.value) : [];
+  const dasTurmas = db.prepare('SELECT DISTINCT professor FROM turmas WHERE professor IS NOT NULL').all().map((r) => r.professor);
+  const sem = (p) => /^sem professor$/i.test(p);
+  return [...new Set([...doAthus, ...dasTurmas].map((p) => String(p).trim()).filter(Boolean))]
+    .sort((a, b) => sem(a) - sem(b) || ordemTexto.compare(a, b));
+}
+
 module.exports = {
   replaceTurmasData,
+  atualizarLivroDaTurma,
+  atualizarProfessorDaTurma,
+  salvarAlunoArquivo,
+  salvarProfessores,
+  getProfessores,
   getTurmas,
   getAlunosByTurma,
   getTurmaByCodigo,

@@ -3,13 +3,16 @@ const router = express.Router();
 
 const {
   getTurmas, getAlunosByTurma, getTurmaByCodigo, getTurmasComAlunos, getLastSync,
-  getTurmaLicoesMeta, getTurmaLicoesMetaByCodigo, getTurmaLicoesGrid,
+  getTurmaLicoesMeta, getTurmaLicoesMetaByCodigo, getTurmaLicoesGrid, atualizarLivroDaTurma,
+  atualizarProfessorDaTurma, getProfessores, salvarAlunoArquivo,
 } = require('../db');
+const { mudarLivroDaTurma, LIVROS, LICAO } = require('../mudarLivro');
+const { mudarProfessorDaTurma } = require('../mudarProfessor');
 const { syncTurmas } = require('../syncTurmas');
 const { syncTarefasParaTurmas } = require('../syncTarefas');
 const { generateTurmaPdf, generateTodasTurmasPdf } = require('../pdfReport');
 const { generateTarefasPdf } = require('../pdfReportTarefas');
-const { gerarChamadaXlsx, gerarChamadasZip, nomeArquivo } = require('../chamada');
+const { gerarChamadaXlsx, gerarChamadasZip, nomeArquivo, alunoDoArquivo } = require('../chamada');
 const { ErroApp, responderErro } = require('../erros');
 
 function montarTurmaComGrade(codigo) {
@@ -45,8 +48,27 @@ function codigosDaQuery(req) {
   return req.query.codigos ? String(req.query.codigos).split(',').filter(Boolean) : undefined;
 }
 
+// cada turma vem com o aluno que dá nome ao arquivo de chamada (marcado na tela de Chamada)
 router.get('/turmas-com-alunos', (req, res) => {
-  res.json(getTurmasComAlunos(codigosDaQuery(req)));
+  res.json(getTurmasComAlunos(codigosDaQuery(req)).map((t) => (
+    { ...t, alunoArquivo: alunoDoArquivo(t, t.alunos.map((a) => a.aluno)) || null }
+  )));
+});
+
+// escolhe o aluno que dá nome ao arquivo de chamada da turma. { aluno: null } volta ao padrão
+router.post('/turmas/:codigo/aluno-arquivo', (req, res) => {
+  const codigo = String(req.params.codigo);
+  if (!getTurmaByCodigo(codigo)) return responderErro(res, new ErroApp('EF-401', `turma ${codigo}`));
+  const aluno = req.body && req.body.aluno ? String(req.body.aluno) : null;
+  if (aluno && !getAlunosByTurma(codigo).some((a) => a.aluno === aluno)) {
+    return responderErro(res, new ErroApp('EF-407', `${aluno} — turma ${codigo}`));
+  }
+  try {
+    salvarAlunoArquivo(codigo, aluno);
+    res.json({ ok: true, aluno });
+  } catch (err) {
+    responderErro(res, err, 'EF-900');
+  }
 });
 
 router.get('/turmas/:codigo/pdf', async (req, res) => {
@@ -93,7 +115,7 @@ router.get('/chamada/xlsx', async (req, res) => {
     const itens = turmas.map((t) => ({ turma: t, alunos: t.alunos.map((a) => a.aluno) }));
     const unica = codigos && itens.length === 1;
     const buffer = unica ? await gerarChamadaXlsx(itens[0].turma, itens[0].alunos) : await gerarChamadasZip(itens);
-    const nome = unica ? nomeArquivo(itens[0].turma) : 'chamadas.zip';
+    const nome = unica ? nomeArquivo(itens[0].turma, itens[0].alunos) : 'chamadas.zip';
     res.set({
       'Content-Type': unica
         ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -106,6 +128,72 @@ router.get('/chamada/xlsx', async (req, res) => {
   }
 });
 
+// ---------- troca de livro (grava no Athus: cadastro da turma + aula 1A no Diário de aula) ----------
+let trocaEmAndamento = null; // { codigo, livro, etapa, texto }
+
+router.get('/livros', (req, res) => {
+  res.json({ livros: LIVROS, licao: LICAO, emAndamento: trocaEmAndamento });
+});
+
+router.post('/turmas/:codigo/livro', async (req, res) => {
+  const codigo = String(req.params.codigo);
+  const livro = String((req.body && req.body.livro) || '').trim();
+  const simular = !!(req.body && req.body.simular);
+  const ocupado = trocaEmAndamento || professorEmAndamento;
+  if (ocupado || syncInProgress) {
+    return responderErro(res, new ErroApp('EF-608', ocupado ? `turma ${ocupado.codigo}` : 'sincronização de turmas'));
+  }
+  if (!getTurmaByCodigo(codigo)) return responderErro(res, new ErroApp('EF-401', `turma ${codigo}`));
+  trocaEmAndamento = { codigo, livro, etapa: 0, texto: 'Entrando no Athus' };
+  try {
+    const r = await mudarLivroDaTurma(codigo, livro, {
+      simular,
+      onEtapa: (e) => { trocaEmAndamento = { codigo, livro, ...e }; },
+    });
+    if (!simular) atualizarLivroDaTurma(codigo, livro);
+    console.log(`[troca de livro] turma ${codigo}: ${r.livroAnterior} -> ${livro}, aula ${r.licao} em ${r.data}${simular ? ' (SIMULAÇÃO, nada gravado)' : ''}`);
+    res.json({ ok: true, ...r });
+  } catch (err) {
+    // se o livro já foi trocado no Athus (EF-605..607), o banco local também precisa refletir isso
+    if (!simular && ['EF-605', 'EF-606', 'EF-607'].includes(err.codigo)) atualizarLivroDaTurma(codigo, livro);
+    responderErro(res, err, 'EF-602');
+  } finally {
+    trocaEmAndamento = null;
+  }
+});
+
+// ---------- troca de professor (grava no Athus: campo Professor do cadastro da turma) ----------
+let professorEmAndamento = null; // { codigo, professor, etapa, texto }
+
+router.get('/professores', (req, res) => {
+  res.json({ professores: getProfessores(), emAndamento: professorEmAndamento });
+});
+
+router.post('/turmas/:codigo/professor', async (req, res) => {
+  const codigo = String(req.params.codigo);
+  const professor = String((req.body && req.body.professor) || '').trim();
+  const simular = !!(req.body && req.body.simular);
+  const ocupado = professorEmAndamento || trocaEmAndamento;
+  if (ocupado || syncInProgress) {
+    return responderErro(res, new ErroApp('EF-706', ocupado ? `turma ${ocupado.codigo}` : 'sincronização de turmas'));
+  }
+  if (!getTurmaByCodigo(codigo)) return responderErro(res, new ErroApp('EF-401', `turma ${codigo}`));
+  professorEmAndamento = { codigo, professor, etapa: 0, texto: 'Entrando no Athus' };
+  try {
+    const r = await mudarProfessorDaTurma(codigo, professor, {
+      simular,
+      onEtapa: (e) => { professorEmAndamento = { codigo, professor, ...e }; },
+    });
+    if (!simular) atualizarProfessorDaTurma(codigo, r.professor);
+    console.log(`[troca de professor] turma ${codigo}: ${r.professorAnterior} -> ${r.professor}${simular ? ' (SIMULAÇÃO, nada gravado)' : ''}`);
+    res.json({ ok: true, ...r });
+  } catch (err) {
+    responderErro(res, err, 'EF-702');
+  } finally {
+    professorEmAndamento = null;
+  }
+});
+
 router.get('/sync/status', (req, res) => {
   res.json({ lastSync: getLastSync(), syncInProgress, progresso: syncProgresso });
 });
@@ -114,6 +202,8 @@ router.post('/sync', async (req, res) => {
   if (syncInProgress) {
     return responderErro(res, new ErroApp('EF-201'));
   }
+  if (trocaEmAndamento) return responderErro(res, new ErroApp('EF-608', `turma ${trocaEmAndamento.codigo}`));
+  if (professorEmAndamento) return responderErro(res, new ErroApp('EF-706', `turma ${professorEmAndamento.codigo}`));
   syncInProgress = true;
   syncProgresso = null;
   try {

@@ -90,6 +90,23 @@ async function lerLivroDaPagina(page) {
   });
 }
 
+// campo "Professor" do cadastro de turma aberto: um <select> comum (o id é gerado pelo JSF e muda
+// entre versões do Athus, por isso é achado pelo rótulo). Retorna { id, atual, opcoes } ou null.
+// atual/opcoes são os values do Athus (ex.: "Sem professor " tem espaço no fim)
+async function lerProfessorDaPagina(page) {
+  return page.evaluate(() => {
+    const td = Array.from(document.querySelectorAll('td'))
+      .find((c) => c.textContent.trim().replace(/\s*\*$/, '') === 'Professor' && c.nextElementSibling?.querySelector('select'));
+    if (!td) return null;
+    const sel = td.nextElementSibling.querySelector('select');
+    return {
+      id: sel.id,
+      atual: sel.value,
+      opcoes: Array.from(sel.options).map((o) => o.value).filter((v) => v !== ''),
+    };
+  });
+}
+
 // assume que a pagina de turma ja esta aberta (gotoTurmaPage ja chamado antes)
 async function getAlunosDaTurma(page, codigo) {
   await abrirCadastroDaTurma(page, codigo);
@@ -97,5 +114,5 @@ async function getAlunosDaTurma(page, codigo) {
 }
 
 module.exports = {
-  gotoTurmaPage, abrirCadastroDaTurma, lerAlunosDaPagina, lerLivroDaPagina, listTurmas, getAlunosDaTurma,
+  gotoTurmaPage, abrirCadastroDaTurma, lerAlunosDaPagina, lerLivroDaPagina, lerProfessorDaPagina, listTurmas, getAlunosDaTurma,
 };

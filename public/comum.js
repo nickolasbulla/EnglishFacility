@@ -4,9 +4,9 @@
 
 // ---------- menu (adicionar uma página = adicionar uma linha aqui) ----------
 const PAGINAS = [
-  { id: 'chamada', href: 'chamada.html', titulo: 'Chamada', sub: 'Planilhas de presença', icone: 'chamada' },
-  { id: 'turmas', href: 'turmas.html', titulo: 'Turmas', sub: 'Alunos e nascimento', icone: 'turmas' },
-  { id: 'tarefas', href: 'tarefas.html', titulo: 'Tarefas', sub: 'Homework por lição', icone: 'tarefas' },
+  { id: 'chamada', href: 'chamada.html', titulo: 'Chamada', icone: 'chamada' },
+  { id: 'turmas', href: 'turmas.html', titulo: 'Turmas', icone: 'turmas' },
+  { id: 'tarefas', href: 'tarefas.html', titulo: 'Tarefas', icone: 'tarefas' },
 ];
 
 // ---------- ícones (SVG embutido, sem dependências externas) ----------
@@ -26,6 +26,8 @@ const ICONES = {
   banco: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>',
   carregando: '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
   seta: '<path d="m9 18 6-6-6-6"/>',
+  professor: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  livro: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
   arquivo: '<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/>',
 };
 
@@ -102,26 +104,24 @@ function plural(n, singular, pluralTexto) {
 function montarEstrutura(paginaAtiva) {
   const links = PAGINAS.map((p) => `
     <a href="${p.href}" class="${p.id === paginaAtiva ? 'ativo' : ''}" ${p.id === paginaAtiva ? 'aria-current="page"' : ''}>
-      ${icone(p.icone)}<span>${escapeHtml(p.titulo)}<small>${escapeHtml(p.sub)}</small></span>
+      ${icone(p.icone)}<span>${escapeHtml(p.titulo)}</span>
     </a>`).join('');
 
   document.body.innerHTML = `
     <div class="app">
       <aside class="lateral">
         <a class="marca" href="${PAGINAS[0].href}">
-          <span class="logo">EF</span>
-          <span><strong>EnglishFacility</strong><small>Relatórios do Athus</small></span>
+          <span class="logo">T</span>
+          <span><strong>Turmatic</strong></span>
         </a>
-        <div class="secao">Relatórios</div>
         <nav aria-label="Páginas">${links}</nav>
-        <div class="rodape">Dados lidos do Athus.<br>Códigos de erro: ERROS.md</div>
       </aside>
       <div class="conteudo"><main class="pagina" id="pagina"></main></div>
     </div>
     <div class="notificacoes" id="notificacoes" aria-live="polite"></div>`;
 
   const titulo = PAGINAS.find((p) => p.id === paginaAtiva);
-  if (titulo) document.title = `${titulo.titulo} — EnglishFacility`;
+  if (titulo) document.title = `${titulo.titulo} — Turmatic`;
   return document.getElementById('pagina');
 }
 
